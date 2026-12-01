@@ -1,7 +1,7 @@
 export const tiers = [
   {
     name: "Bronze",
-    price: "799.00",
+    price: "1,000.00",
     card: "bg-[#ae7c05]/30",
     pill: "bg-[#d49622]/50 text-white",
     inclusions: [
@@ -12,7 +12,7 @@ export const tiers = [
   },
   {
     name: "Silver",
-    price: "999.00",
+    price: "1,800.00",
     card: "bg-[#93969c]/30",
     pill: "bg-[#c1c6ce] text-[#5b4d4d]",
     inclusions: [
@@ -24,7 +24,7 @@ export const tiers = [
   },
   {
     name: "Gold",
-    price: "1,299.00",
+    price: "2,500.00",
     card: "bg-[#ffe34b]/30",
     pill: "bg-[#ae8708] text-white",
     inclusions: [
