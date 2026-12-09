@@ -1,7 +1,8 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Calendar, CalendarDays, ClipboardList, Dumbbell, House, LogOut, TrendingUp } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useTrainerStore } from "../data/trainerStore";
+import { DEMO_TRAINER_ID, trainerService } from "../services/trainerService";
 
 // Shared shell for trainer pages: gym header, sidebar, top bar, welcome text.
 // Figma frame "Trainer / Dashboard" (94:17). Reuse it for the other trainer
@@ -25,18 +26,25 @@ function hideBrokenImage(event) {
 }
 
 export default function TrainerShell({
-  breadcrumb = "Dashboard",
-  title,
-  subtitle,
-  trainerName = "John Smith",
-  trainerRole = "Personal trainer",
-  avatarSrc = "/assets/trainer-avatar.png",
-  headerImageSrc = "/assets/trainer-gym-header.png",
-  children,
-}) {
-  const { logout } = useAuth();
-  const { requests } = useTrainerStore();
-  const pendingCount = requests.filter((r) => r.status === "pending").length;
+                                       breadcrumb = "Dashboard",
+                                       title,
+                                       subtitle,
+                                       trainerName,
+                                       trainerRole = "Personal trainer",
+                                       avatarSrc = "/assets/trainer-avatar.png",
+                                       headerImageSrc = "/assets/trainer-gym-header.png",
+                                       children,
+                                     }) {
+  const { user, logout } = useAuth();
+  const trainerId = user?.role?.toUpperCase() === "TRAINER" ? user.id : DEMO_TRAINER_ID;
+  const displayTrainerName = trainerName || user?.fullName || "John Smith";
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    trainerService.getReschedules(trainerId)
+        .then((list) => setPendingCount((list || []).filter((r) => r.status === "pending").length))
+        .catch(() => {});
+  }, [trainerId]);
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#080d14] text-[#f8fafc] [font-family:Inter,ui-sans-serif,system-ui,sans-serif]">
@@ -109,7 +117,7 @@ export default function TrainerShell({
           {/* Coach block + logout (desktop) */}
           <div className="mt-auto hidden px-[23px] pb-[42px] lg:block">
             <p className="text-[9px] font-semibold leading-[13px] text-[#afbdcf]">COACH WORKSPACE</p>
-            <p className="mt-[11px] text-sm font-semibold leading-5 text-[#f8fafc]">{trainerName}</p>
+            <p className="mt-[11px] text-sm font-semibold leading-5 text-[#f8fafc]">{displayTrainerName}</p>
             <p className="mt-[3px] text-xs leading-[17px] text-[#afbdcf]">{trainerRole}</p>
             <hr className="mb-0 mt-7 h-px w-[138px] border-0 bg-[#374658]" />
             <Link
@@ -145,7 +153,7 @@ export default function TrainerShell({
                 <img src={avatarSrc} alt="" onError={hideBrokenImage} className="size-full object-cover object-top" />
               </span>
               <span className="hidden flex-col gap-[2px] sm:flex">
-                <span className="whitespace-nowrap text-xs font-semibold leading-[17px]">{trainerName}</span>
+                <span className="whitespace-nowrap text-xs font-semibold leading-[17px]">{displayTrainerName}</span>
                 <span className="whitespace-nowrap text-[10px] leading-[15px] text-[#afbdcf]">{trainerRole}</span>
               </span>
             </div>

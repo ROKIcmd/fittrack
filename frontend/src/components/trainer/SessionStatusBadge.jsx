@@ -7,6 +7,7 @@ const STATUS_MAP = {
     COMPLETED: { label: "Completed", badge: "completed" },
     STARTED: { label: "In progress", badge: "started" },
     SCHEDULED: { label: "Scheduled", badge: "scheduled" },
+    RESCHEDULED: { label: "Rescheduled", badge: "rescheduled" },
     UPCOMING: { label: "Upcoming", badge: "upcoming" },
     NO_SHOW: { label: "No-show", badge: "missed" },
 };
