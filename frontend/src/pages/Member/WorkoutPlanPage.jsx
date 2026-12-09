@@ -29,7 +29,7 @@ export default function WorkoutPlanPage() {
         if (cancelled) return;
         setData(res);
         const firstUpcoming = (res?.sessions || []).find((s) =>
-          ["upcoming", "scheduled"].includes(String(s.status || "").toLowerCase()),
+            ["upcoming", "scheduled", "rescheduled", "started"].includes(String(s.status || "").toLowerCase()),
         );
         const fallback = firstUpcoming || res?.sessions?.[0];
         if (fallback?.date) setSelectedDate(fallback.date);
@@ -80,6 +80,7 @@ export default function WorkoutPlanPage() {
               sessions={sessions}
               selectedDate={selectedDate}
               onSelectDate={setSelectedDate}
+              requests={data?.requests || []}
             />
             <DietPlanCard diet={data?.diet} />
           </div>
@@ -91,6 +92,7 @@ export default function WorkoutPlanPage() {
                 setRescheduleTargetId(String(session.id));
                 rescheduleWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
               }}
+              requests={data?.requests || []}
             />
             <div ref={rescheduleWrapRef}>
               <RescheduleForm

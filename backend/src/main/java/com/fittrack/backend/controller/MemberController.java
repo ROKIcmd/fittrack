@@ -106,13 +106,7 @@ public class MemberController {
             tier = MembershipTier.BRONZE;
         }
 
-        BillingCycle cycle;
-        try {
-            cycle = BillingCycle.valueOf(req.period().trim().toUpperCase());
-        } catch (Exception e) {
-            cycle = BillingCycle.MONTHLY;
-        }
-
+        BillingCycle cycle = BillingCycle.fromString(req.period());
         BillingRecord record = new BillingRecord(
                 "B-" + UUID.randomUUID().toString().substring(0, 8),
                 memberId,
@@ -120,7 +114,30 @@ public class MemberController {
                 cycle,
                 req.ref().trim()
         );
+        record.approve();
         store.billing().save(record);
+
+        Membership current = store.memberships().findAll().stream()
+                .filter(m -> memberId.equals(m.getMemberId()))
+                .max(Comparator.comparing(Membership::getStartDate))
+                .orElse(null);
+        if (current != null) {
+            current.renew(tier, cycle);
+            store.memberships().save(current);
+        } else {
+            store.memberships().save(new Membership(
+                    "MS-" + UUID.randomUUID().toString().substring(0, 8),
+                    memberId, tier, cycle, LocalDate.now()
+            ));
+        }
+        store.notifications().save(new Notification(
+                "N-" + UUID.randomUUID().toString().substring(0, 8),
+                memberId,
+                Notification.Type.MEMBERSHIP_RENEWED,
+                "Membership updated",
+                "Your " + titleCase(tier.name()) + " (" + titleCase(cycle.name()) + ") membership is now active.",
+                LocalDateTime.now()
+        ));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new BillingRow(
                 record.getId(),
@@ -369,9 +386,11 @@ public class MemberController {
         DietView diet = buildDietView(memberId);
         DateTimeFormatter df = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
+        LocalDate today = LocalDate.now();
         List<WorkoutLogDetailItem> logs = store.sessions().findAll().stream()
                 .filter(s -> memberId.equals(s.getMemberId()))
                 .filter(s -> s.getStatus() != TrainingSession.Status.SCHEDULED)
+                .filter(s-> !s.getDate().isAfter(today))
                 .sorted(Comparator.comparing(TrainingSession::getDate).reversed())
                 .map(s -> {
                     String statusKey = switch (s.getStatus()) {
@@ -531,7 +550,7 @@ public class MemberController {
                 .map(BodyMetric::getWeightKg)
                 .orElse(m.getTargetWeightKg());
 
-        String heightCm = m.getHeightMeters() > 0 ? String.valueOf(Math.round(m.getHeightMeters() * 100)) : "";
+        String heightM = m.getHeightMeters() > 0 ? String.valueOf(m.getHeightMeters()) : "";
 
         return ResponseEntity.ok(new ProfileView(
                 m.getFirstName(),
@@ -540,7 +559,7 @@ public class MemberController {
                 m.getPhoneNumber() != null ? m.getPhoneNumber() : "",
                 m.getPrimaryGoal() != null ? m.getPrimaryGoal() : "",
                 latestWeight > 0 ? String.valueOf(latestWeight) : "",
-                heightCm,
+                heightM,
                 m.getTargetWeightKg() > 0 ? String.valueOf(m.getTargetWeightKg()) : ""
         ));
     }

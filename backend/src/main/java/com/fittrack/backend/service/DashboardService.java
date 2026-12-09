@@ -96,7 +96,9 @@ public class DashboardService {
     private UpcomingSession buildUpcoming(String memberId, LocalDate today) {
         return store.sessions().findAll().stream()
                 .filter(s -> memberId.equals(s.getMemberId()))
-                .filter(s -> s.getStatus() == TrainingSession.Status.SCHEDULED)
+                .filter(s -> s.getStatus() == TrainingSession.Status.SCHEDULED
+                        || s.getStatus() == TrainingSession.Status.RESCHEDULED
+                        || s.getStatus() == TrainingSession.Status.STARTED)
                 .filter(s -> !s.getDate().isBefore(today))
                 .min(Comparator.comparing(TrainingSession::getDate)
                         .thenComparing(TrainingSession::getStartTime))

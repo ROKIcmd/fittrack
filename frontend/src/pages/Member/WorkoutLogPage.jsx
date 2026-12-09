@@ -138,7 +138,7 @@ export default function WorkoutLogPage() {
                         </div>
                         <p className="mt-1 text-xs text-slate-400">
                           {fmtDate(item.date)} · {item.done}/{item.total} exercises ·{" "}
-                          <span className="font-mono text-slate-300">{item.weight} kg</span>
+                          <span className="font-mono text-slate-300">{item.weight}f</span>
                         </p>
                       </button>
                     </li>
@@ -164,7 +164,7 @@ export default function WorkoutLogPage() {
                       <Clock className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" /> Duration
                     </span>
                     <p className="mt-1 font-mono text-base font-bold text-white">
-                      {activeLog.duration || 0} min
+                      {activeLog.duration || 0}
                     </p>
                   </div>
                   <div className="rounded-xl border border-[#2b394c] bg-[#101826] p-3">

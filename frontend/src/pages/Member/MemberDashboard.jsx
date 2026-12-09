@@ -12,7 +12,7 @@ import MuscleChart from "../../components/charts/MuscleChart";
 import { useAuth } from "../../context/AuthContext";
 import { useDashboard } from "../../hooks/useDashboard";
 import { getMemberDashboard } from "../../services/dashboardService";
-import { fmtDate } from "../../utils/scheduleDates";
+import { fmtDate, formatTime } from "../../utils/scheduleDates";
 
 export default function MemberDashboard() {
   const { user } = useAuth();
@@ -198,7 +198,7 @@ export default function MemberDashboard() {
                       <Dumbbell className="h-5 w-5 shrink-0 text-blue-400" aria-hidden="true" />
                     </div>
                     <p className="mt-3 font-mono text-xs text-slate-300">
-                      {fmtDate(upcoming.date)} · {upcoming.startTime} ({upcoming.durationMinutes} min)
+                      {fmtDate(upcoming.date)} · {formatTime(upcoming.startTime)} ({upcoming.durationMinutes} min)
                     </p>
                   </div>
 

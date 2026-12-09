@@ -61,6 +61,7 @@ export default function TrainerRescheduling() {
         suggestion: suggestion.trim(),
       });
       setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      window.dispatchEvent(new Event("fittrack:reschedules-updated"));
       setReply("");
       setSuggestion("");
       setNotice({ tone: "success", text: `Request marked as ${updated.status}.` });
@@ -94,7 +95,7 @@ export default function TrainerRescheduling() {
           <Card delay={40} className="lg:col-span-5">
             <CardHeader
               title="Member Requests"
-              subtitle={`${requests.filter((r) => r.status === "Pending").length} pending review`}
+              subtitle={`${requests.filter((r) => String(r.status).toLowerCase() === "pending").length} pending review`}
             />
 
             {requests.length === 0 ? (

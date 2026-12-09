@@ -293,19 +293,16 @@ public class TrainerController {
 
     private WorkoutPlanDraftDto toWorkoutPlanDto(WorkoutPlan wp) {
         Map<String, List<ExerciseDto>> byDay = new LinkedHashMap<>();
-        byDay.put("mon", new ArrayList<>());
-        byDay.put("wed", new ArrayList<>());
-        byDay.put("fri", new ArrayList<>());
-
         int idx = 1;
         for (Exercise e : wp.getExercises()) {
-            String dayKey = e.getDayLabel() != null ? e.getDayLabel().toLowerCase() : "mon";
-            if (!byDay.containsKey(dayKey)) {
-                if (dayKey.contains("pull") || dayKey.contains("wed")) dayKey = "wed";
-                else if (dayKey.contains("leg") || dayKey.contains("fri")) dayKey = "fri";
-                else dayKey = "mon";
-            }
-            byDay.get(dayKey).add(new ExerciseDto(
+            String raw = e.getDayLabel() != null && !e.getDayLabel().isBlank() ? e.getDayLabel() : "Day 1";
+            String label = switch (raw.toLowerCase()) {
+                case "mon", "push" -> "Mon · Push";
+                case "wed", "pull" -> "Wed · Pull";
+                case "fri", "legs" -> "Fri · Legs";
+                default -> raw;
+            };
+            byDay.computeIfAbsent(label, k -> new ArrayList<>()).add(new ExerciseDto(
                     "ex-" + (idx++),
                     e.getName(),
                     String.valueOf(e.getSets()),
@@ -314,13 +311,11 @@ public class TrainerController {
                     e.getLoadKg() + " kg"
             ));
         }
-
-        List<DayDto> days = List.of(
-                new DayDto("mon", "Mon · Push", byDay.get("mon")),
-                new DayDto("wed", "Wed · Pull", byDay.get("wed")),
-                new DayDto("fri", "Fri · Legs", byDay.get("fri"))
-        );
-
+        List<DayDto> days = byDay.isEmpty()
+                ? List.of(new DayDto("day-1", "Day 1 — Full Body", List.of()))
+                : byDay.entrySet().stream()
+                .map(en -> new DayDto(en.getKey().toLowerCase().replaceAll("[^a-z0-9]+", "-"), en.getKey(), en.getValue()))
+                .toList();
         return new WorkoutPlanDraftDto(
                 wp.getId(),
                 wp.getPlanName(),
@@ -353,7 +348,7 @@ public class TrainerController {
 
     @PostMapping("/trainers/{trainerId}/workout-plans")
     public ResponseEntity<?> saveWorkoutPlan(@PathVariable String trainerId, @RequestBody WorkoutPlanDraftDto req) {
-        boolean isDraft = !"assigned".equalsIgnoreCase(req.status());
+        boolean isDraft = !("assigned".equalsIgnoreCase(req.status()) || "active".equalsIgnoreCase(req.status()));
         String id = (req.planId() != null && !req.planId().isBlank())
                 ? req.planId()
                 : "WP-" + UUID.randomUUID().toString().substring(0, 8);
@@ -377,16 +372,15 @@ public class TrainerController {
         if (req.days() != null) {
             for (DayDto day : req.days()) {
                 if (day.exercises() == null) continue;
-                String cat = switch (day.id()) {
-                    case "wed" -> "Pull";
-                    case "fri" -> "Legs";
-                    default -> "Push";
-                };
+                String labelOrId = ((day.label() != null ? day.label() : "") + " " + (day.id() != null ? day.id() : "")).toLowerCase();
+                String cat = labelOrId.contains("pull") || labelOrId.contains("wed") ? "Pull"
+                        : (labelOrId.contains("leg") || labelOrId.contains("fri") ? "Legs" : "Push");
+                String dayLabel = (day.label() != null && !day.label().isBlank()) ? day.label().trim() : day.id();
                 for (ExerciseDto ex : day.exercises()) {
                     if (ex.name() == null || ex.name().isBlank()) continue;
                     wp.addExercise(new Exercise(
                             ex.name().trim(),
-                            day.id(),
+                            dayLabel,
                             cat,
                             parseIntSafe(ex.sets(), 3),
                             ex.reps() != null && !ex.reps().isBlank() ? ex.reps().trim() : "10",
@@ -476,7 +470,7 @@ public class TrainerController {
 
     @PostMapping("/trainers/{trainerId}/diet-plans")
     public ResponseEntity<?> saveDietPlan(@PathVariable String trainerId, @RequestBody DietPlanDraftDto req) {
-        boolean isDraft = !"assigned".equalsIgnoreCase(req.status());
+        boolean isDraft = !("assigned".equalsIgnoreCase(req.status()) || "active".equalsIgnoreCase(req.status()));
         String id = (req.planId() != null && !req.planId().isBlank())
                 ? req.planId()
                 : "DP-" + UUID.randomUUID().toString().substring(0, 8);

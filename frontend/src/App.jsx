@@ -8,14 +8,14 @@ import LoginPage from "./pages/Auth/LoginPage";
 import RegisterPage from "./pages/Auth/RegisterPage";
 import RegisterDetailsPage from "./pages/Auth/RegisterDetailsPage";
 
-import MemberDashboard from "./pages/Member/MemberDashboard";
-import MembershipPage from "./pages/Member/MembershipPage";
-import PaymentPage from "./pages/Member/PaymentPage";
-import TrainerDetailsPage from "./pages/Member/TrainerDetailsPage";
-import WorkoutPlanPage from "./pages/Member/WorkoutPlanPage";
-import WorkoutLogPage from "./pages/Member/WorkoutLogPage";
-import ProgressPage from "./pages/Member/ProgressPage";
-import ProfilePage from "./pages/Member/ProfilePage";
+import MemberDashboard from "./pages/member/MemberDashboard";
+import MembershipPage from "./pages/member/MembershipPage";
+import PaymentPage from "./pages/member/PaymentPage";
+import TrainerDetailsPage from "./pages/member/TrainerDetailsPage";
+import WorkoutPlanPage from "./pages/member/WorkoutPlanPage";
+import WorkoutLogPage from "./pages/member/WorkoutLogPage";
+import ProgressPage from "./pages/member/ProgressPage";
+import ProfilePage from "./pages/member/ProfilePage";
 
 import TrainerDashboard from "./pages/Trainer/TrainerDashboard";
 import TrainerSchedulePage from "./pages/Trainer/TrainerSchedulePage";

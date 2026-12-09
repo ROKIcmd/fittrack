@@ -197,7 +197,7 @@ export default function TrainerDashboard() {
               <Card delay={150}>
                 <CardHeader
                   title="Sessions Today"
-                  subtitle={fmtDate(data?.sessionsDate) || "Daily run sheet"}
+                  subtitle={data?.sessionsDate || "Daily run sheet"}
                   right={
                     <Button variant="ghost" size="sm" to="/trainer/schedule">
                       Full week

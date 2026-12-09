@@ -16,7 +16,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class AuthController {
 
     public record LoginRequest(String email, String password, String role) {}
@@ -112,12 +112,7 @@ public class AuthController {
             tier = MembershipTier.BRONZE;
         }
 
-        BillingCycle cycle;
-        try {
-            cycle = req.billingCycle() != null ? BillingCycle.valueOf(req.billingCycle().trim().toUpperCase()) : BillingCycle.MONTHLY;
-        } catch (IllegalArgumentException e) {
-            cycle = BillingCycle.MONTHLY;
-        }
+        BillingCycle cycle = BillingCycle.fromString(req.billingCycle());
 
         String membershipId = "MS-" + UUID.randomUUID().toString().substring(0, 8);
         Membership membership = new Membership(membershipId, memberId, tier, cycle, LocalDate.now());

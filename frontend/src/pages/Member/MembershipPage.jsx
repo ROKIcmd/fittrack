@@ -145,7 +145,9 @@ export default function MembershipPage() {
                         {row.tier} · {row.period}
                       </td>
                       <td className="py-3 pr-4 font-mono text-slate-300">{row.ref}</td>
-                      <td className="py-3 pr-4 font-mono tabular-nums text-white">{row.amount}</td>
+                      <td className="py-3 pr-4 font-mono tabular-nums text-white">
+                        PHP {Number(row.amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </td>
                       <td className="py-3 text-right">
                         <StatusBadge status={String(row.status || "Completed").toLowerCase()}>
                           {row.status || "Completed"}
