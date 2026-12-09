@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { AnimationStyles } from "../Styles/Animations"
 import { useAuth } from "../context/AuthContext"
+import Logo from '../components/Logo.jsx'
 import { useNavigate } from "react-router-dom"
 
 function Login({ onLoginSuccess = () => {} }) {
@@ -71,7 +72,7 @@ function Login({ onLoginSuccess = () => {} }) {
             <div className="relative min-h-screen w-full overflow-hidden bg-black">
                 {/* Background photo with slow zoom */}
                 <img
-                    src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRETb9eNmVn_d0m2uCvtrp1yfKuUp98a3JhrrZURbQSvQ&s=10"
+                    src="https://jessartdecoration.com.au/cdn/shop/files/1_92b45634-fd28-4501-b95e-7f9dbc1b2072.jpg?v=1756775105"
                     alt=""
                     className="anim-bg pointer-events-none absolute inset-0 h-full w-full object-cover opacity-80"
                 />
@@ -83,15 +84,11 @@ function Login({ onLoginSuccess = () => {} }) {
                     <section className="anim-left w-full max-w-[581px] text-white">
                         <div className="mb-14 flex items-center gap-3">
                             <div className="anim-float anim-glow flex h-[58px] w-[58px] items-center justify-center rounded-2xl bg-white/5 ring-1 ring-white/10 backdrop-blur">
-                                <img
-                                    src="/images/fittrack-emblem.svg"
-                                    alt=""
-                                    className="h-[42px] w-[42px] object-contain"
-                                />
+                                <div className="h-[42px] w-[42px] pt-[20px] object-contain scale-125 anim-up mb-14">
+                                    <Logo />
+                                </div>
                             </div>
-                            <span className="font-['Inter',sans-serif] text-[34px] font-bold tracking-tight text-[#f8fafc]">
-                                FitTrack
-                            </span>
+
                         </div>
 
                         <h1 className="anim-up delay-1 font-['Britannic_Bold','Georgia',serif] text-5xl leading-tight tracking-tight lg:text-[60px]">
