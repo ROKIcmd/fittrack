@@ -3,6 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 import { Calendar, CalendarDays, ClipboardList, Dumbbell, House, LogOut, TrendingUp } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { DEMO_TRAINER_ID, trainerService } from "../services/trainerService";
+import Logo from '../components/Logo.jsx';
 
 // Shared shell for trainer pages: gym header, sidebar, top bar, welcome text.
 // Figma frame "Trainer / Dashboard" (94:17). Reuse it for the other trainer
@@ -61,13 +62,9 @@ export default function TrainerShell({
         {/* ---- Sidebar (Figma: 184 x 868, radius 25) ---- */}
         <aside className="animate-slide-right flex flex-col rounded-[25px] bg-[#1f2937] lg:min-h-[868px] lg:w-[184px] lg:shrink-0">
           <div className="relative h-16 shrink-0 lg:h-[138px]">
-            <img
-              src="/assets/fittrack-emblem.svg"
-              alt=""
-              onError={hideBrokenImage}
-              className="absolute left-6 top-[16px] w-[21px] lg:top-[30px]"
-            />
-            <span className="absolute left-[59px] top-[16px] text-[22px] font-bold leading-[31px] lg:top-[28px]">FitTrack</span>
+            <div className="absolute left-[10px] top-[16px] anim-up mb-14">
+              <Logo />
+            </div>
             <span className="absolute left-[23px] top-[76px] hidden whitespace-nowrap text-[9px] font-semibold leading-[13px] text-[#afbdcf] lg:block">
               TRAINER WORKSPACE
             </span>
