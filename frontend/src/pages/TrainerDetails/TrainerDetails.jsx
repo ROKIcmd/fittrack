@@ -158,7 +158,7 @@ function isPlainLeftClick(event) {
 
 export default function TrainerDetails({
   trainer,
-  photoSrc = '/assets/trainer-photo.png',
+  photoSrc = 'https://i.ibb.co/sdzrHdz6/trainer-photo.png',
   backgroundSrc = '/assets/trainer-bg.png',
   memberName = 'Dela Cruz, Juan',
   welcomeName = 'Juan',

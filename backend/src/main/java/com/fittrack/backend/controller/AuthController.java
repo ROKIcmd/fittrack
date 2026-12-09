@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.Period;
 import java.util.Map;
 import java.util.UUID;
@@ -97,6 +98,11 @@ public class AuthController {
 
         Member member = new Member(memberId, firstName, lastName, cleanEmail, req.password(),
                 dob, sex, goal, height, weight);
+
+        store.users().findAllTrainers().stream()
+                .findFirst()
+                .ifPresent(t -> member.setAssignedTrainerId(t.getId()));
+
         store.users().save(member);
 
         MembershipTier tier;
@@ -116,6 +122,16 @@ public class AuthController {
         String membershipId = "MS-" + UUID.randomUUID().toString().substring(0, 8);
         Membership membership = new Membership(membershipId, memberId, tier, cycle, LocalDate.now());
         store.memberships().save(membership);
+
+        String refNo = (req.referenceNumber() != null && !req.referenceNumber().isBlank())
+                ? req.referenceNumber().trim()
+                : "REG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        BillingRecord initialBilling = new BillingRecord(
+                "B-" + UUID.randomUUID().toString().substring(0, 8),
+                memberId, tier, cycle, refNo
+        );
+        initialBilling.approve();
+        store.billing().save(initialBilling);
 
         BodyMetric initialMetric = new BodyMetric(
                 "BM-" + UUID.randomUUID().toString().substring(0, 8),
@@ -137,6 +153,21 @@ public class AuthController {
                 "Welcome to FitTrack!",
                 "Your " + tier.name() + " membership is active. Welcome aboard!",
                 LocalDateTime.now()
+        ));
+
+        // seed initial session for the demo
+        String assignedTrainerId = member.getAssignedTrainerId();
+        store.sessions().save(new TrainingSession(
+                "S-" + UUID.randomUUID().toString().substring(0, 8),
+                memberId,
+                assignedTrainerId,
+                "Initial Assessment & Push",
+                LocalDate.now().plusDays(2),
+                LocalTime.of(18, 0),
+                60,
+                TrainingSession.Status.SCHEDULED,
+                "Push",
+                0, 6, 0.0
         ));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(member));

@@ -6,12 +6,14 @@ const W = 700, H = 300, P = { l: 54, r: 28, t: 24, b: 44 };
 export default function ProgressChart({ points, month, xTicks }) {
   const [active, setActive] = useState(points.length - 1);
   const vals = points.map((p) => p.value);
-  const min = Math.floor(Math.min(...vals) / 2) * 2;
-  const max = Math.ceil(Math.max(...vals) / 2) * 2;
+  let min = Math.floor(Math.min(...vals) / 2) * 2;
+  let max = Math.ceil(Math.max(...vals) / 2) * 2;
+  if (min === max) max = min + 2;
   const yTicks = Array.from({ length: (max - min) / 2 + 1 }, (_, i) => min + i * 2);
   const d0 = points[0].day, d1 = points[points.length - 1].day;
-  const x = (d) => P.l + ((d - d0) / (d1 - d0)) * (W - P.l - P.r);
+  const x = (d) => d1 === d0 ? (W + P.l - P.r) / 2 : P.l + ((d - d0) / (d1 - d0)) * (W - P.l - P.r);
   const y = (v) => H - P.b - ((v - min) / (max - min)) * (H - P.t - P.b);
+
 
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(p.day)} ${y(p.value)}`).join(" ");
   const area = `${line} L${x(d1)} ${H - P.b} L${x(d0)} ${H - P.b} Z`;

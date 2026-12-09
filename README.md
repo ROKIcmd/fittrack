@@ -98,6 +98,10 @@ To provide an integrated platform that simplifies fitness program management, im
 #### V 1.3  [███░░░░░░░] 30%
 - Migrated progress to React and Springboot project
 - Authentication and Member Dashboards are now up
+#### V 2.0 [████████░░] 80%
+- Completed all the frontend pages
+- Fixed all routing
+- Finalizing the backend 
 
 
 

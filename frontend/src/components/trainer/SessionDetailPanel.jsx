@@ -25,7 +25,7 @@ export default function SessionDetailPanel({ session, busy = false, onStart, onC
     }
 
     const { status } = session;
-    const isDue = status === "SCHEDULED";
+    const isDue = status === "SCHEDULED" || status === "RESCHEDULED";
     const isRunning = status === "STARTED";
     const isClosed = status === "COMPLETED" || status === "NO_SHOW";
     const firstName = session.memberName.split(" ")[0];

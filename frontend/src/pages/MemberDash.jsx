@@ -162,7 +162,7 @@ function MemberDashboard() {
                                                 </StatusBadge>
 
                                                 <div className="mt-5">
-                                                    <ProgressBar value={membership.progress} />
+                                                    <ProgressBar value={membership.progressPercent} />
                                                     <div className={`${fonts.body} mt-3 flex items-center justify-between text-base`}>
                                                         <span>{membership.daysRemaining} days remaining</span>
                                                         <span className="h-4 w-px bg-white/40" />
@@ -269,7 +269,7 @@ function MemberDashboard() {
                                             {recentWorkouts.length > 0 ? (
                                                 recentWorkouts.map((w, i) => (
                                                     <WorkoutLogItem
-                                                        key={w.id}
+                                                        key={w.sessionId}
                                                         title={w.title}
                                                         meta={[
                                                             `${fmtDate(w.date, { month: "short", day: "numeric", year: "numeric" })} | ${w.durationMinutes} min | ${w.loadKg}kg`,

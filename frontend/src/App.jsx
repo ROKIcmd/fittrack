@@ -20,6 +20,8 @@ import TrainerDietPlans from "./pages/Trainer/TrainerDietPlans.jsx";
 import TrainerRescheduling from "./pages/Trainer/TrainerRescheduling.jsx";
 import TrainerBodyMetrics from "./pages/Trainer/TrainerBodyMetrics.jsx";
 import TrainerSchedulePage from "./pages/Trainer/TrainerSchedulePage.jsx";
+import { useEffect, useState } from "react";
+import { memberService } from "./services/memberService";
 
 const MEMBER_TRAINER_ROUTES = {
     dashboard: "/member/dashboard",
@@ -35,11 +37,22 @@ const MEMBER_TRAINER_ROUTES = {
 function MemberTrainerRoute() {
     const navigate = useNavigate();
     const { user, logout } = useAuth();
-    const memberName = user?.fullName || "Dela Cruz, Juan";
-    const welcomeName = (user?.fullName || "Juan").split(" ")[0];
+    const [trainer, setTrainer] = useState(null);
 
+    useEffect(() => {
+        if (!user?.id) return;
+        memberService.getTrainer(user.id)
+            .then((data) => {
+                if (data && data.assigned !== false) setTrainer(data);
+            })
+            .catch(() => {});
+    }, [user?.id]);
+
+    const memberName = user?.fullName || "Member";
+    const welcomeName = memberName.split(" ")[0];
     return (
         <TrainerDetails
+            trainer={trainer ?? undefined}
             memberName={memberName}
             welcomeName={welcomeName}
             routes={MEMBER_TRAINER_ROUTES}

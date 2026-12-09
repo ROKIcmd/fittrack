@@ -14,7 +14,7 @@ public class DemoSeeder implements CommandLineRunner {
     static final String MEMBER_ID = "M-TEST-001";
     static final String MEMBER_EMAIL = "juan.cruz@test.co";
     static final String TRAINER_ID = "T-TEST-001";
-    static final String TRAINER_EMAIL = "trainer.test@fittrack.com";
+    static final String TRAINER_EMAIL = "trainer.knowell@fittrack.com";
 
     @Override
     public void run(String... args) {
@@ -25,13 +25,16 @@ public class DemoSeeder implements CommandLineRunner {
         seedMembership(store);
         seedSessions(store);
         seedMetrics(store);
+        seedBilling(store);
+        seedPlans(store);
+        seedNotifications(store);
     }
 
     private void seedTrainer(DataStore store) {
         if (store.users().findByEmail(TRAINER_EMAIL).isPresent()) return;
 
         Trainer trainer = new Trainer(
-                TRAINER_ID, "John", "Smith", TRAINER_EMAIL, "TrainerTest123",
+                TRAINER_ID, "Knowell", "Lawas", TRAINER_EMAIL, "KnowellTrainer123",
                 "BS Exercise Science", "Strength & Conditioning", 5,
                 "Let's build your best self, one rep at a time."
         );
@@ -53,6 +56,55 @@ public class DemoSeeder implements CommandLineRunner {
         System.out.println("[DemoSeeder] Seeded member " + MEMBER_EMAIL);
     }
 
+    private void seedBilling(DataStore store) {
+        boolean exists = store.billing().findAll().stream()
+                .anyMatch(b -> MEMBER_ID.equals(b.getMemberId()));
+        if (exists) return;
+        BillingRecord r1 = new BillingRecord("B-TEST-001", MEMBER_ID, MembershipTier.GOLD, BillingCycle.MONTHLY, "48211093750214");
+        r1.approve();
+        store.billing().save(r1);
+    }
+
+    private void seedPlans(DataStore store) {
+        if (store.plans().findWorkoutPlansByMember(MEMBER_ID).isEmpty()) {
+            WorkoutPlan wp = new WorkoutPlan(
+                    "WP-TEST-001", "Upper / Lower Hypertrophy", MEMBER_ID, TRAINER_ID,
+                    "Chest, Shoulders & Legs", 4, LocalDate.now().minusDays(14), false, 4,
+                    "Warm up 5-10 mins before lifting."
+            );
+            wp.addExercise(new Exercise("Bench press", "Push", "Push", 4, "8", 90, 40.0));
+            wp.addExercise(new Exercise("Overhead press", "Push", "Push", 3, "10", 60, 25.0));
+            wp.addExercise(new Exercise("Triceps pushdown", "Push", "Push", 3, "12", 60, 20.0));
+            wp.addExercise(new Exercise("Squats", "Legs", "Legs", 5, "6", 120, 60.0));
+            wp.addExercise(new Exercise("Romanian deadlift", "Legs", "Legs", 3, "8", 90, 50.0));
+            wp.addExercise(new Exercise("Lat pulldown", "Pull", "Pull", 4, "10", 60, 35.0));
+            wp.addExercise(new Exercise("Seated row", "Pull", "Pull", 3, "10", 60, 35.0));
+            store.plans().save(wp);
+        }
+
+        if (store.plans().findDietPlansByMember(MEMBER_ID).isEmpty()) {
+            DietPlan dp = new DietPlan(
+                    "DP-TEST-001", "Muscle Gain Nutrition", MEMBER_ID, TRAINER_ID,
+                    "Muscle gain", 4, LocalDate.now().minusDays(14), false,
+                    2800, 175, 310, 75, 4.0, "High protein around training."
+            );
+            dp.addMeal("Breakfast", "Oatmeal, Whey & Banana");
+            dp.addMeal("Pre-Workout", "Chicken Breast & Rice");
+            dp.addMeal("Post-Workout", "Whey Isolate Shake");
+            dp.addMeal("Dinner", "Grilled Salmon & Sweet Potato");
+            store.plans().save(dp);
+        }
+    }
+
+    private void seedNotifications(DataStore store) {
+        if (!store.notifications().findByMemberId(MEMBER_ID).isEmpty()) return;
+        store.notifications().save(new Notification(
+                "N-TEST-001", MEMBER_ID, Notification.Type.METRICS_UPDATED,
+                "Body metrics updated", "Trainer John logged your latest body stats.",
+                java.time.LocalDateTime.now().minusDays(1)
+        ));
+    }
+
     private void seedMembership(DataStore store) {
         boolean exists = store.memberships().findAll().stream()
                 .anyMatch(m -> MEMBER_ID.equals(m.getMemberId()));
@@ -66,27 +118,36 @@ public class DemoSeeder implements CommandLineRunner {
     }
 
     private void seedSessions(DataStore store) {
-        boolean exists = store.sessions().findAll().stream()
-                .anyMatch(s -> MEMBER_ID.equals(s.getMemberId()));
-        if (exists) return;
-
         LocalDate today = LocalDate.now();
         LocalTime time = LocalTime.of(18, 0);
 
-        // Past sessions (appear in Recent Workout Log)
-        addSession(store, "S-TEST-001", today.minusDays(1),  "Upper Body Push", TrainingSession.Status.COMPLETED, "Push", 6, 6, 40.0);
-        addSession(store, "S-TEST-002", today.minusDays(3),  "Legs",            TrainingSession.Status.COMPLETED, "Legs", 6, 6, 60.0);
-        addSession(store, "S-TEST-003", today.minusDays(5),  "Upper Body Push", TrainingSession.Status.RESCHEDULED, "Push", 0, 6, 0.0);
-        addSession(store, "S-TEST-004", today.minusDays(7),  "Upper Body Push", TrainingSession.Status.COMPLETED, "Push", 6, 6, 40.0);
-        addSession(store, "S-TEST-005", today.minusDays(9),  "Back & Core",     TrainingSession.Status.COMPLETED, "Pull", 5, 6, 35.0);
-        addSession(store, "S-TEST-006", today.minusDays(12), "Legs",            TrainingSession.Status.NO_SHOW,   "Legs", 0, 6, 0.0);
+        boolean hasHistory = store.sessions().findAll().stream()
+                .anyMatch(s -> MEMBER_ID.equals(s.getMemberId()));
+        if (!hasHistory) {
+            addSession(store, "S-TEST-001", today.minusDays(1),  "Upper Body Push", TrainingSession.Status.COMPLETED, "Push", 6, 6, 40.0);
+            addSession(store, "S-TEST-002", today.minusDays(3),  "Legs",            TrainingSession.Status.COMPLETED, "Legs", 6, 6, 60.0);
+            addSession(store, "S-TEST-003", today.minusDays(5),  "Upper Body Push", TrainingSession.Status.RESCHEDULED, "Push", 0, 6, 0.0);
+            addSession(store, "S-TEST-004", today.minusDays(7),  "Upper Body Push", TrainingSession.Status.COMPLETED, "Push", 6, 6, 40.0);
+            addSession(store, "S-TEST-005", today.minusDays(9),  "Back & Core",     TrainingSession.Status.COMPLETED, "Pull", 5, 6, 35.0);
+            addSession(store, "S-TEST-006", today.minusDays(12), "Legs",            TrainingSession.Status.NO_SHOW,   "Legs", 0, 6, 0.0);
+        }
 
-        // Upcoming session (appears in Schedule card)
-        store.sessions().save(new TrainingSession(
-                "S-TEST-007", MEMBER_ID, TRAINER_ID, "Legs",
-                today.plusDays(2), time, 60,
-                TrainingSession.Status.SCHEDULED, "Legs", 0, 6, 0.0
-        ));
+        boolean hasUpcoming = store.sessions().findAll().stream()
+                .anyMatch(s -> MEMBER_ID.equals(s.getMemberId())
+                        && s.getStatus() == TrainingSession.Status.SCHEDULED
+                        && !s.getDate().isBefore(today));
+        if (!hasUpcoming) {
+            store.sessions().save(new TrainingSession(
+                    "S-TEST-UP1", MEMBER_ID, TRAINER_ID, "Legs",
+                    today.plusDays(2), time, 60,
+                    TrainingSession.Status.SCHEDULED, "Legs", 0, 6, 0.0
+            ));
+            store.sessions().save(new TrainingSession(
+                    "S-TEST-UP2", MEMBER_ID, TRAINER_ID, "Upper Body Push",
+                    today.plusDays(4), time, 45,
+                    TrainingSession.Status.SCHEDULED, "Push", 0, 6, 0.0
+            ));
+        }
     }
 
     private void addSession(DataStore store, String id, LocalDate date, String title,
