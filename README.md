@@ -76,7 +76,9 @@ To provide an integrated platform that simplifies fitness program management, im
 - `FileRepository<T>` acts as an **Adapter** that adapts Java's procedural, low-level stream/serialization APIs (`FileInputStream`, `FileOutputStream`, `ObjectInputStream`, `ObjectOutputStream`, `File`) to conform to the high-level domain Repository<T> interface. Dependent services only interact with the `Repository<T>` contract (`save`, `findById`, `findAll`). They do not need to know that objects are being serialized to disk or that reads and writes require stream wrapping, directory verification (mkdirs), or synchronization locks. By adapting stream operations to a general-purpose repository contract, alternative storage mechanisms (e.g., an in-memory repository or database-driven repository) can be substituted in the future without changing the caller-side logic in the rest of the application.
 
 
-> **CLASS DIAGRAM TBA**
+### Class Diagram
+<img width="4096" height="3963" alt="image" src="https://github.com/user-attachments/assets/a683afff-4717-499c-992a-5e18d2325977" />
+
 
 ## Patch Notes
 #### V 1.0 [█░░░░░░░░░] 10%
