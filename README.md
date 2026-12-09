@@ -103,7 +103,11 @@ To provide an integrated platform that simplifies fitness program management, im
 #### V 2.0 [████████░░] 80%
 - Completed all the frontend pages
 - Fixed all routing
-- Finalizing the backend 
+- Finalizing the backend
+#### V 3.0 [██████████] 100%
+- Merged all frontend pages
+- Completed backend
+- Updated Class Diagram
 
 
 
