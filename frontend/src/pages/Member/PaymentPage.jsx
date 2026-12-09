@@ -11,6 +11,7 @@ export default function PaymentPage() {
   const { state } = useLocation(); // { tier, action } sent by the Buy / Renew buttons
   const navigate = useNavigate();
   const { plan, addPayment } = useMembership();
+  const [error, setError] = useState("");
 
   const tier = tiers.find((t) => t.name === (state?.tier ?? plan.tier)) ?? tiers[0];
   const [ref, setRef] = useState("");
@@ -24,13 +25,17 @@ export default function PaymentPage() {
     return () => clearTimeout(t);
   }, [done, navigate]);
 
-  const confirm = (e) => {
+  const confirm = async (e) => {
     e.preventDefault();
     setTouched(true);
+    setError("");
     if (!valid) return;
-    // TODO: send to the Java backend here (POST /api/payments)
-    addPayment({ tier: tier.name, period: "Monthly", ref });
-    setDone(true);
+    try {
+      await addPayment({ tier : tier.name, period: "Monthly", ref });
+      setDone(true);
+    } catch (err) {
+      setError(err.message || "Failed to submit payment.");
+    }
   };
 
   return (
@@ -78,6 +83,7 @@ export default function PaymentPage() {
                 {touched && !valid && <span className="animate-fade-up mt-1 block text-sm text-red-300">Enter the 8 to 26 digit reference number.</span>}
               </label>
               <div className="flex justify-center pt-2">
+                {error && <p className="text-sm text-red-300">{error}</p>}
                 <button type="submit" className="rounded-full bg-blue-500 px-8 py-3 font-ui text-lg font-bold transition hover:bg-blue-600 active:scale-95">
                   Confirm &amp; Proceed
                 </button>

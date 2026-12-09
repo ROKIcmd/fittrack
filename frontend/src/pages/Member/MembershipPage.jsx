@@ -14,9 +14,9 @@ const short = { month: "short", day: "numeric", year: "numeric" };
 export default function MembershipPage() {
   const { plan, billing, hasPending } = useMembership();
   const navigate = useNavigate();
-  const current = tiers.find((t) => t.name === plan.tier);
+  const current = tiers.find((t) => t.name === plan.tier) ?? tiers[0];
+  const total = Math.max(1, (parseIso(plan.renew) - parseIso(plan.start)) / 86400000);
 
-  const total = (parseIso(plan.renew) - parseIso(plan.start)) / 86400000;
   const left = Math.max(0, Math.ceil((parseIso(plan.renew) - parseIso(iso(new Date()))) / 86400000));
   const pct = Math.min(100, Math.max(0, Math.round(((total - left) / total) * 100)));
 
