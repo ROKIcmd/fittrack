@@ -1,10 +1,33 @@
-const API_BASE = "http://localhost:8080/api";
+export const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  (typeof window !== "undefined" && window.location.port === "8080"
+    ? "/api"
+    : "http://localhost:8080/api");
 
 export async function apiFetch(endpoint, options = {}) {
-    const res = await fetch(`${API_BASE}${endpoint}`, {
-        headers: { "Content-Type": "application/json", ...options.headers },
-        ...options,
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${endpoint}`, {
+      headers: { "Content-Type": "application/json", ...options.headers },
+      ...options,
     });
-    if (!res.ok) throw new Error(`API error: ${res.status}`);
-    return res.json();
+  } catch {
+    throw new Error("Unable to reach the server. Check that the backend is running.");
+  }
+
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.error || data?.message || `Request failed (${res.status})`);
+  }
+
+  return data;
 }

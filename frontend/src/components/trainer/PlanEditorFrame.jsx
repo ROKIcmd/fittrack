@@ -1,57 +1,40 @@
-import { Button, Card, Divider, Notice } from "./TrainerUI";
-import { formatLong } from "../../data/trainerStore";
-
-// Right-hand editor card shared by Workout plans and Diet plans:
-// heading + DRAFT tag + Save draft, then your form (children), then the
-// "Starts <date>" footer with the assign button.
+import Button from "../ui/Button";
+import { Card, CardHeader } from "../ui/Card";
+import Notice from "../ui/Notice";
+import StatusBadge from "../ui/StatusBadge";
 
 export default function PlanEditorFrame({
   title,
-  statusLabel,
+  subtitle,
+  status = "draft",
+  notice = null,
+  saving = false,
   onSaveDraft,
-  startDate,
-  onStartDate,
-  assignLabel,
-  onAssign,
-  message,
+  onPublish,
   children,
 }) {
   return (
-    <Card className="flex flex-col px-6 pb-6 pt-[18px] lg:h-[703px]" delay={140}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[19px] font-semibold leading-7">{title}</h2>
-        <div className="flex items-center gap-[97px] max-sm:gap-3">
-          <span
-            className={`text-[10px] font-semibold leading-[15px] transition-colors ${
-              statusLabel === "ASSIGNED" ? "text-[#8ce3b1]" : "text-[#f8cf7d]"
-            }`}
-          >
-            {statusLabel}
-          </span>
-          <Button className="w-[125px]" onClick={onSaveDraft}>
-            Save draft
-          </Button>
-        </div>
-      </div>
-      <Divider className="mt-[15px]" />
+    <Card delay={90}>
+      <CardHeader
+        title={title}
+        subtitle={subtitle}
+        right={<StatusBadge status={String(status || "draft").toLowerCase()} />}
+      />
 
-      <div className="min-h-0 flex-1 pt-4">{children}</div>
+      {notice && (
+        <Notice tone={notice.tone} className="mb-4">
+          {notice.text}
+        </Notice>
+      )}
 
-      {message && <Notice tone={message.tone} className="mb-3">{message.text}</Notice>}
-      <Divider />
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-[19px]">
-        <label className="relative text-[11px] leading-4 text-[#afbdcf]">
-          Starts <span className="underline decoration-dotted underline-offset-2">{formatLong(startDate)}</span>
-          <input
-            type="date"
-            aria-label="Start date"
-            value={startDate}
-            onChange={(event) => event.target.value && onStartDate(event.target.value)}
-            className="absolute inset-0 size-full cursor-pointer opacity-0"
-          />
-        </label>
-        <Button variant="primary" className="w-[191px]" onClick={onAssign}>
-          {assignLabel}
+      <div className="space-y-5">{children}</div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-[#2b394c] pt-4">
+        <Button variant="secondary" size="md" loading={saving} onClick={onSaveDraft}>
+          Save Draft
+        </Button>
+        <Button variant="primary" size="md" loading={saving} onClick={onPublish}>
+          Save & Assign to Client
         </Button>
       </div>
     </Card>

@@ -1,100 +1,140 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
-import { useTrainerSchedule } from "../../hooks/useTrainerSchedule";
-import { DEMO_TRAINER_ID, DEMO_TRAINER_PROFILE } from "../../data/trainerSchedule";
-import { formatShortDate, formatWeekRange, weekdayLong } from "../../utils/scheduleDates";
-import SectionCard from "../../components/SectionCard";
-import TrainerLayout from "../../components/trainer/TrainerLayout";
+import TrainerLayout from "../../components/layout/TrainerLayout";
+import Button from "../../components/ui/Button";
+import { Card, CardHeader } from "../../components/ui/Card";
+import Notice from "../../components/ui/Notice";
+import { StatTile } from "../../components/ui/StatTile";
 import WeekStrip from "../../components/trainer/WeekStrip";
 import SessionListItem from "../../components/trainer/SessionListItem";
 import SessionDetailPanel from "../../components/trainer/SessionDetailPanel";
+import { useAuth } from "../../context/AuthContext";
+import { useTrainerSchedule } from "../../hooks/useTrainerSchedule";
+import { formatLongDate, formatWeekRange } from "../../utils/scheduleDates";
 
 export default function TrainerSchedulePage() {
-    const navigate = useNavigate();
-    const auth = useAuth() ?? {};
+  const { user } = useAuth();
+  const {
+    today,
+    weekStart,
+    days,
+    countsByDay,
+    selectedDate,
+    daySessions,
+    selectedSession,
+    summary,
+    loading,
+    busy,
+    error,
+    selectDate,
+    selectSession,
+    nextWeek,
+    prevWeek,
+    thisWeek,
+    start,
+    complete,
+    markNoShow,
+  } = useTrainerSchedule(user?.id);
 
-    // Falls back to the seeded demo trainer until the logged-in user's shape is wired here.
-    const trainer = {
-        ...DEMO_TRAINER_PROFILE,
-        id: auth.user?.id ?? DEMO_TRAINER_ID,
-        fullName: auth.user?.fullName ?? DEMO_TRAINER_PROFILE.fullName,
-    };
-    const logout = () => {
-        (auth.logoutUser ?? auth.logout)?.();
-        navigate("/login");
-    };
+  return (
+    <TrainerLayout
+      sectionLabel="Session Management"
+      pageTitle="Weekly Schedule"
+      subtitle="Run live client sessions, track attendance, and manage your weekly coaching calendar."
+      headerRight={
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={prevWeek}>
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Prev Week</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={thisWeek}>
+            This Week
+          </Button>
+          <Button variant="secondary" size="sm" onClick={nextWeek}>
+            <span>Next Week</span>
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      }
+    >
+      {error && (
+        <Notice tone="error" className="mb-6">
+          {error}
+        </Notice>
+      )}
 
-    const s = useTrainerSchedule(trainer.id);
-    const todayCount = s.countsByDay[s.today] || 0;
-    const subtitle = "Manage your sessions and record each client's attendance.";
+      <div className="space-y-6">
+        {/* Top Week Overview Card */}
+        <Card delay={40}>
+          <CardHeader
+            title={formatWeekRange(weekStart)}
+            subtitle={formatLongDate(selectedDate)}
+            right={
+              <span className="font-mono text-xs text-slate-300">
+                {summary.completed}/{summary.total} completed today
+              </span>
+            }
+          />
+          <WeekStrip
+            days={days}
+            today={today}
+            selectedDate={selectedDate}
+            countsByDay={countsByDay}
+            onSelectDate={selectDate}
+          />
+        </Card>
 
-    return (
-        <TrainerLayout activeKey="schedule" pageTitle="My schedule" subtitle={subtitle} trainer={trainer} onLogout={logout}>
-            <div className="flex items-end justify-between gap-4">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <h2 className="font-ui text-lg font-bold">{formatWeekRange(s.weekStart)}</h2>
-                        <button type="button" onClick={s.prevWeek} aria-label="Previous week" className="rounded-full p-1 text-slate-400 hover:bg-white/10 hover:text-white">
-                            <ChevronLeft size={18} />
-                        </button>
-                        <button type="button" onClick={s.nextWeek} aria-label="Next week" className="rounded-full p-1 text-slate-400 hover:bg-white/10 hover:text-white">
-                            <ChevronRight size={18} />
-                        </button>
-                    </div>
-                    <p className="mt-1 font-body text-xs text-slate-400">
-                        {todayCount} {todayCount === 1 ? "session" : "sessions"} today · {formatShortDate(s.today)}
-                    </p>
-                </div>
-                <p className="font-body text-[11px] text-slate-500">All times local</p>
-            </div>
+        {/* Daily Metrics Strip */}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatTile label="Selected Day Sessions" value={summary.total} decimals={0} delay={60} />
+          <StatTile label="Completed" value={summary.completed} decimals={0} delay={90} />
+          <StatTile label="Remaining" value={summary.remaining} decimals={0} delay={120} />
+        </div>
 
-            <WeekStrip days={s.days} selectedIso={s.selectedDate} todayIso={s.today} countsByDay={s.countsByDay} onSelect={s.selectDate} />
+        {/* Sessions List + Session Action Panel */}
+        {loading ? (
+          <div className="grid gap-5 lg:grid-cols-12">
+            <div className="h-64 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-5" />
+            <div className="h-64 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-7" />
+          </div>
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-12">
+            <Card delay={70} className="lg:col-span-5">
+              <CardHeader
+                title="Day Run Sheet"
+                subtitle={`${daySessions.length} client block${daySessions.length === 1 ? "" : "s"}`}
+              />
 
-            {s.error && (
-                <p role="alert" className="rounded-xl bg-rose-950/60 px-4 py-3 font-body text-sm text-rose-200">
-                    {s.error}
+              {daySessions.length === 0 ? (
+                <p className="py-10 text-center text-xs text-slate-400">
+                  No coaching sessions scheduled for this date.
                 </p>
-            )}
+              ) : (
+                <ul className="space-y-2.5">
+                  {daySessions.map((session) => (
+                    <li key={session.id}>
+                      <SessionListItem
+                        session={session}
+                        selected={selectedSession?.id === session.id}
+                        onSelect={selectSession}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
 
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-                <SectionCard
-                    title={`${weekdayLong(s.selectedDate)}'s sessions`}
-                    delay={160}
-                    right={
-                        <span className="font-body text-[11px] text-slate-400">
-              {s.summary.completed} completed · {s.summary.remaining} remaining
-            </span>
-                    }
-                >
-                    <div className="flex flex-col gap-3" aria-busy={s.loading}>
-                        {s.loading && <p className="py-8 text-center font-body text-sm text-slate-500">Loading schedule…</p>}
-                        {!s.loading && s.daySessions.length === 0 && (
-                            <p className="py-8 text-center font-body text-sm text-slate-500">No sessions scheduled for this day.</p>
-                        )}
-                        {!s.loading &&
-                            s.daySessions.map((session, i) => (
-                                <SessionListItem
-                                    key={session.id}
-                                    session={session}
-                                    selected={session.id === s.selectedSession?.id}
-                                    onSelect={s.selectSession}
-                                    delay={i * 60}
-                                />
-                            ))}
-                    </div>
-                    <p className="mt-5 font-body text-[11px] text-slate-500">Review the selected session's attendance on the right.</p>
-                </SectionCard>
-
-                <SessionDetailPanel
-                    session={s.selectedSession}
-                    busy={s.busy}
-                    onStart={s.start}
-                    onComplete={s.complete}
-                    onNoShow={s.markNoShow}
-                    onViewProgress={(session) => navigate(`/trainer/members/${session.memberId}/progress`)}
-                />
+            <div className="lg:col-span-7">
+              <SessionDetailPanel
+                session={selectedSession}
+                busy={busy}
+                onStart={start}
+                onComplete={complete}
+                onMarkNoShow={markNoShow}
+              />
             </div>
-        </TrainerLayout>
-    );
+          </div>
+        )}
+      </div>
+    </TrainerLayout>
+  );
 }

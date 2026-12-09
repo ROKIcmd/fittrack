@@ -1,203 +1,289 @@
-// frontend/src/pages/member/ProfilePage.jsx
 import { useEffect, useState } from "react";
-import { Settings } from "lucide-react";
-import MemberLayout from "../../components/MemberLayout";
-import { useMembership } from "../../context/MembershipContext";
+import MemberLayout from "../../components/layout/MemberLayout";
+import Avatar from "../../components/ui/Avatar";
+import Button from "../../components/ui/Button";
+import { Card, CardHeader } from "../../components/ui/Card";
+import Notice from "../../components/ui/Notice";
+import { SelectField, TextField } from "../../components/ui/FormFields";
 import { useAuth } from "../../context/AuthContext";
 import { memberService } from "../../services/memberService";
-import { tierText } from "../../data/tierStyles";
-import { fmtDate } from "../../data/workoutPlans";
+import { validateHeightM, validatePassword, validateWeightKg } from "../../utils/validators";
 
-const card = "animate-fade-up rounded-[22px] border border-[#2b394c] bg-[#1f2937] p-6";
-const btn = "rounded-lg bg-[#2b3b55] px-5 py-2 text-sm transition hover:bg-[#35496b] active:scale-95";
-const EMPTY_PROFILE = { firstName: "", lastName: "", email: "", phone: "", goal: "", weight: "", height: "", targetWeight: "" };
-
-function Field({ label, value, editing, onChange, unit, placeholder = "Not added", type = "text" }) {
-  return (
-      <label className="block">
-        <span className="mb-1 block text-xs text-white/60">{label}</span>
-        <div className={`flex items-center rounded-xl bg-[#131b29] px-4 py-3 text-sm transition ${editing ? "ring-1 ring-blue-400" : ""}`}>
-          <input type={type} readOnly={!editing} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-                 className="w-full bg-transparent outline-none placeholder:text-white/40" />
-          {unit && value && <span className="ml-2 text-white/60">{unit}</span>}
-        </div>
-      </label>
-  );
-}
-
-function Row({ label, children }) {
-  return (
-      <div className="flex items-center justify-between border-t border-white/10 py-3 text-sm first:border-0">
-        <span className="text-white/60">{label}</span>
-        <span className="font-medium">{children}</span>
-      </div>
-  );
-}
-
-function Switch({ on, onClick, label }) {
-  return (
-      <button type="button" onClick={onClick} className="flex w-full items-center justify-between py-1 text-sm">
-        {label}
-        <span className={`h-5 w-9 rounded-full p-0.5 transition ${on ? "bg-blue-500" : "bg-white/25"}`}>
-        <span className={`block h-4 w-4 rounded-full bg-white transition ${on ? "translate-x-4" : ""}`} />
-      </span>
-      </button>
-  );
-}
+const GOAL_OPTIONS = ["Muscle Gain", "Fat Loss", "Strength", "Endurance", "General Fitness"];
 
 export default function ProfilePage() {
   const { user } = useAuth();
-  const { plan } = useMembership();
-  const [data, setData] = useState(EMPTY_PROFILE);
-  const [draft, setDraft] = useState(EMPTY_PROFILE);
-  const [editing, setEditing] = useState(null);
-  const [pwOpen, setPwOpen] = useState(false);
-  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
-  const [notify, setNotify] = useState({ reminders: true, updates: true, open: false });
-  const [toast, setToast] = useState("");
+  const [form, setForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    goal: "Muscle Gain",
+    weight: "",
+    height: "",
+    targetWeight: "",
+  });
+  const [savedSnapshot, setSavedSnapshot] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [profileNotice, setProfileNotice] = useState(null);
 
-  const say = (m) => { setToast(m); setTimeout(() => setToast(""), 2800); };
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwNotice, setPwNotice] = useState(null);
 
   useEffect(() => {
     if (!user?.id) return;
-    memberService.getProfile(user.id)
-        .then((res) => { setData(res); setDraft(res); })
-        .catch((err) => say(err.message));
+    let cancelled = false;
+    setLoading(true);
+    memberService
+      .getProfile(user.id)
+      .then((res) => {
+        if (cancelled) return;
+        const next = {
+          firstName: res.firstName || "",
+          lastName: res.lastName || "",
+          email: res.email || "",
+          phone: res.phone || "",
+          goal: res.goal || "Muscle Gain",
+          weight: res.weight ?? "",
+          height: res.height ?? "",
+          targetWeight: res.targetWeight ?? "",
+        };
+        setForm(next);
+        setSavedSnapshot(next);
+      })
+      .catch((err) => {
+        if (!cancelled) setProfileNotice({ tone: "error", text: err.message || "Failed to load profile." });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user?.id]);
 
-  const set = (k) => (v) => setDraft((d) => ({ ...d, [k]: v }));
-  const start = (which) => { setDraft(data); setEditing(which); };
-  const cancel = () => setEditing(null);
-
-  const save = async () => {
-    if (!user?.id) return;
-    try {
-      const updated = await memberService.updateProfile(user.id, draft);
-      setData(updated);
-      setDraft(updated);
-      setEditing(null);
-      say("Profile saved.");
-    } catch (err) {
-      say(err.message || "Failed to save profile.");
-    }
-  };
-
-  const savePassword = async (e) => {
+  async function handleSaveProfile(e) {
     e.preventDefault();
-    if (!user?.id) return;
-    try {
-      await memberService.changePassword(user.id, pwForm);
-      setPwForm({ currentPassword: "", newPassword: "" });
-      setPwOpen(false);
-      say("Password updated.");
-    } catch (err) {
-      say(err.message || "Failed to update password.");
-    }
-  };
+    setProfileNotice(null);
 
-  const view = editing ? draft : data;
-  const SaveCancel = () => (
-      <div className="flex gap-2">
-        <button onClick={cancel} className={btn}>Cancel</button>
-        <button onClick={save} className="rounded-lg bg-blue-500 px-5 py-2 text-sm transition hover:bg-blue-600 active:scale-95">Save</button>
-      </div>
-  );
+    const wErr = validateWeightKg(form.weight);
+    const hErr = validateHeightM(form.height);
+    if (wErr || hErr) {
+      return setProfileNotice({ tone: "error", text: wErr || hErr });
+    }
+
+    setSaving(true);
+    try {
+      const updated = await memberService.updateProfile(user.id, {
+        ...form,
+        weight: form.weight !== "" ? Number(form.weight) : null,
+        height: form.height !== "" ? Number(form.height) : null,
+        targetWeight: form.targetWeight !== "" ? Number(form.targetWeight) : null,
+      });
+      setSavedSnapshot(updated);
+      setEditing(false);
+      setProfileNotice({ tone: "success", text: "Profile details updated." });
+    } catch (err) {
+      setProfileNotice({ tone: "error", text: err.message || "Could not update profile." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    setPwNotice(null);
+    if (!pwForm.currentPassword) {
+      return setPwNotice({ tone: "error", text: "Enter your current password." });
+    }
+    const pwErr = validatePassword(pwForm.newPassword);
+    if (pwErr) return setPwNotice({ tone: "error", text: pwErr });
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      return setPwNotice({ tone: "error", text: "New passwords do not match." });
+    }
+
+    setPwSaving(true);
+    try {
+      await memberService.changePassword(user.id, {
+        currentPassword: pwForm.currentPassword,
+        newPassword: pwForm.newPassword,
+      });
+      setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setPwNotice({ tone: "success", text: "Password updated successfully." });
+    } catch (err) {
+      setPwNotice({ tone: "error", text: err.message || "Could not update password." });
+    } finally {
+      setPwSaving(false);
+    }
+  }
+
+  const displayName = [form.firstName, form.lastName].filter(Boolean).join(" ") || user?.fullName || "Member";
 
   return (
-      <MemberLayout pageTitle="Profile" PageIcon={Settings} photo={false} heading="My profile" subtitle="Manage your personal information and fitness preferences.">
-        <div className="grid gap-5 font-sans lg:grid-cols-[1.5fr_1fr]">
-          <div className="flex flex-col gap-5">
-            <section className={card} style={{ animationDelay: "100ms" }}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-semibold">Personal information</h2>
-                  <p className="mt-1 text-sm text-white/60">Keep your contact details up to date.</p>
+    <MemberLayout
+      sectionLabel="Account Settings"
+      pageTitle="My Profile"
+      subtitle="Manage your personal information, fitness targets, and account security."
+      headerRight={
+        !editing ? (
+          <Button variant="primary" size="md" onClick={() => setEditing(true)}>
+            Edit Profile
+          </Button>
+        ) : null
+      }
+    >
+      {loading ? (
+        <div className="h-72 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d]" />
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Personal Information Form */}
+          <Card delay={40} className="lg:col-span-7">
+            <CardHeader
+              title="Personal Information"
+              subtitle="Contact details and training baseline"
+              right={
+                <Avatar name={displayName} size="md" />
+              }
+            />
+
+            {profileNotice && (
+              <Notice tone={profileNotice.tone} className="mb-4">
+                {profileNotice.text}
+              </Notice>
+            )}
+
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField
+                  label="First name"
+                  value={form.firstName}
+                  readOnly={!editing}
+                  onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+                />
+                <TextField
+                  label="Last name"
+                  value={form.lastName}
+                  readOnly={!editing}
+                  onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField
+                  label="Email address"
+                  type="email"
+                  value={form.email}
+                  readOnly
+                />
+                <TextField
+                  label="Phone number"
+                  value={form.phone}
+                  readOnly={!editing}
+                  placeholder="+63 9XX XXX XXXX"
+                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                />
+              </div>
+
+              <SelectField
+                label="Primary goal"
+                value={form.goal}
+                onChange={(e) => setForm((f) => ({ ...f, goal: e.target.value }))}
+                options={GOAL_OPTIONS}
+                className={!editing ? "pointer-events-none opacity-80" : ""}
+              />
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <TextField
+                  label="Current weight"
+                  type="number"
+                  unit="kg"
+                  value={form.weight}
+                  readOnly={!editing}
+                  onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value }))}
+                />
+                <TextField
+                  label="Height"
+                  type="number"
+                  unit="m"
+                  inputProps={{ step: "0.01" }}
+                  value={form.height}
+                  readOnly={!editing}
+                  onChange={(e) => setForm((f) => ({ ...f, height: e.target.value }))}
+                />
+                <TextField
+                  label="Target weight"
+                  type="number"
+                  unit="kg"
+                  value={form.targetWeight}
+                  readOnly={!editing}
+                  onChange={(e) => setForm((f) => ({ ...f, targetWeight: e.target.value }))}
+                />
+              </div>
+
+              {editing && (
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <Button type="submit" variant="primary" size="md" loading={saving}>
+                    Save Changes
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={() => {
+                      if (savedSnapshot) setForm(savedSnapshot);
+                      setEditing(false);
+                      setProfileNotice(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
                 </div>
-                {editing === "personal" ? <SaveCancel /> : (
-                    <button onClick={() => start("personal")} className="rounded-lg bg-blue-500 px-5 py-2 text-sm font-medium transition hover:bg-blue-600 active:scale-95">Edit details</button>
-                )}
-              </div>
-              <div className="mt-4 grid gap-4 border-t border-white/10 pt-4 sm:grid-cols-2">
-                <Field label="First name" value={view.firstName} editing={editing === "personal"} onChange={set("firstName")} />
-                <Field label="Last name" value={view.lastName} editing={editing === "personal"} onChange={set("lastName")} />
-                <Field label="Email address" value={view.email} editing={editing === "personal"} onChange={set("email")} />
-                <Field label="Phone number" value={view.phone} editing={editing === "personal"} onChange={set("phone")} />
-              </div>
-              <p className="mt-6 text-xs text-white/50">Your contact details are only used for your gym account.</p>
-            </section>
-            <section className={card} style={{ animationDelay: "220ms" }}>
-              <h2 className="mb-3 text-xl font-semibold">Account and security</h2>
-              <div className="py-2">
-                <div className="flex items-center justify-between">
-                  <div><p className="text-sm font-medium">Password</p><p className="text-xs text-white/60">Keep your account protected.</p></div>
-                  <button onClick={() => setPwOpen((o) => !o)} className={btn}>{pwOpen ? "Close" : "Change password"}</button>
-                </div>
-                {pwOpen && (
-                    <form onSubmit={savePassword} className="animate-fade-up mt-3 grid gap-3 rounded-xl bg-[#131b29] p-4 sm:grid-cols-2">
-                      <Field label="Current password" type="password" value={pwForm.currentPassword} editing onChange={(v) => setPwForm((p) => ({ ...p, currentPassword: v }))} placeholder="Enter current" />
-                      <Field label="New password" type="password" value={pwForm.newPassword} editing onChange={(v) => setPwForm((p) => ({ ...p, newPassword: v }))} placeholder="Min 6 chars" />
-                      <div className="sm:col-span-2 flex justify-end">
-                        <button type="submit" className="rounded-lg bg-blue-500 px-5 py-2 text-sm transition hover:bg-blue-600">Update password</button>
-                      </div>
-                    </form>
-                )}
-              </div>
-              <div className="border-t border-white/10 py-2">
-                <div className="flex items-center justify-between">
-                  <div><p className="text-sm font-medium">Notifications</p><p className="text-xs text-white/60">Workout reminders and membership updates</p></div>
-                  <button onClick={() => setNotify((n) => ({ ...n, open: !n.open }))} className={btn}>{notify.open ? "Done" : "Manage"}</button>
-                </div>
-                {notify.open && (
-                    <div className="animate-fade-up mt-2 rounded-xl bg-[#131b29] px-4 py-2">
-                      <Switch label="Workout reminders" on={notify.reminders} onClick={() => setNotify((n) => ({ ...n, reminders: !n.reminders }))} />
-                      <Switch label="Membership updates" on={notify.updates} onClick={() => setNotify((n) => ({ ...n, updates: !n.updates }))} />
-                    </div>
-                )}
-              </div>
-            </section>
-          </div>
-          <div className="flex flex-col gap-5">
-            <section className={card} style={{ animationDelay: "160ms" }}>
-              <h2 className="text-xl font-semibold">Your membership</h2>
-              <div className="mt-3 flex items-center justify-between">
-                <div>
-                  <p className={`text-3xl font-semibold ${tierText[plan.tier]}`}>{plan.tier}</p>
-                  <p className="text-sm text-white/70">{plan.period} membership</p>
-                </div>
-                <span className="rounded-full bg-green-500/20 px-4 py-1 text-xs text-green-300">{plan.status}</span>
-              </div>
-              <div className="mt-4 border-t border-white/10 pt-3"><Row label="Renewal date">{fmtDate(plan.renew, { month: "short", day: "numeric", year: "numeric" })}</Row></div>
-            </section>
-            <section className={card} style={{ animationDelay: "280ms" }}>
-              <h2 className="text-xl font-semibold">Fitness preferences</h2>
-              <p className="mt-1 text-sm text-white/60">Your training, tailored to you.</p>
-              <p className="mt-4 text-xs text-white/60">Primary goal</p>
-              <p className="text-xl font-semibold">{data.goal || "Not set"}</p>
-              <div className="mt-3 space-y-1 border-t border-white/10 pt-3">
-                {editing === "fitness" ? (
-                    <div className="animate-fade-up grid gap-3">
-                      <Field label="Primary goal" value={draft.goal} onChange={set("goal")} editing placeholder="e.g. Muscle gain" />
-                      <Field label="Current weight" value={draft.weight} onChange={set("weight")} editing unit="kg" />
-                      <Field label="Height" value={draft.height} onChange={set("height")} editing unit="cm" placeholder="Not set" />
-                      <Field label="Target weight" value={draft.targetWeight} onChange={set("targetWeight")} editing unit="kg" placeholder="Not set" />
-                    </div>
-                ) : (
-                    <>
-                      <Row label="Current weight">{data.weight ? `${data.weight} kg` : "Not set"}</Row>
-                      <Row label="Height">{data.height ? `${data.height} cm` : "Not set"}</Row>
-                      <Row label="Target weight">{data.targetWeight ? `${data.targetWeight} kg` : "Not set"}</Row>
-                    </>
-                )}
-              </div>
-              <div className="mt-4">
-                {editing === "fitness" ? <SaveCancel /> : (
-                    <button onClick={() => start("fitness")} className={`${btn} w-full py-2.5`}>Update fitness details</button>
-                )}
-              </div>
-            </section>
-          </div>
+              )}
+            </form>
+          </Card>
+
+          {/* Security Card */}
+          <Card delay={90} className="lg:col-span-5">
+            <CardHeader
+              title="Security & Password"
+              subtitle="Update your FitTrack sign-in password"
+            />
+
+            {pwNotice && (
+              <Notice tone={pwNotice.tone} className="mb-4">
+                {pwNotice.text}
+              </Notice>
+            )}
+
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <TextField
+                label="Current password"
+                type="password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
+              />
+              <TextField
+                label="New password"
+                type="password"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
+              />
+              <TextField
+                label="Confirm new password"
+                type="password"
+                value={pwForm.confirmPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))}
+              />
+              <Button type="submit" variant="secondary" size="md" fullWidth loading={pwSaving}>
+                Update Password
+              </Button>
+            </form>
+          </Card>
         </div>
-        {toast && <div className="animate-pop-in fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-[#0f1b33] px-5 py-2 text-sm shadow-lg ring-1 ring-blue-400">{toast}</div>}
-      </MemberLayout>
+      )}
+    </MemberLayout>
   );
 }

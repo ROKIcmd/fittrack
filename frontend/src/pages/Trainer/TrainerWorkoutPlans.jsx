@@ -1,250 +1,369 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import TrainerShell from "../../components/TrainerShell";
+import { useEffect, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import TrainerLayout from "../../components/layout/TrainerLayout";
+import Button from "../../components/ui/Button";
+import Notice from "../../components/ui/Notice";
+import { SelectField, TextArea, TextField } from "../../components/ui/FormFields";
 import PlanLibrary from "../../components/trainer/PlanLibrary";
 import PlanEditorFrame from "../../components/trainer/PlanEditorFrame";
-import { Label, SelectInput, TextArea, TextButton, TextInput, cx } from "../../components/trainer/TrainerUI";
+import UploadBox from "../../components/trainer/UploadBox";
 import { useAuth } from "../../context/AuthContext";
-import { DEMO_TRAINER_ID, trainerService } from "../../services/trainerService";
+import { trainerService } from "../../services/trainerService";
 
-export const GOALS = ["Muscle gain", "Weight loss", "Strength", "General fitness"];
-const DURATIONS = ["2 weeks", "4 weeks", "6 weeks", "8 weeks", "12 weeks"];
-const FREQUENCIES = ["2 days / week", "3 days / week", "4 days / week", "5 days / week"];
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_66px_66px_72px_66px_24px] items-center gap-x-4";
-const cell = "h-[31px] rounded-[7px] bg-[#17212f] px-[10px] text-[11px] text-[#f8fafc] outline-none transition hover:bg-[#1a2636] focus:ring-2 focus:ring-[#3b82f6]/70";
+const GOAL_OPTIONS = ["Muscle Gain", "Fat Loss", "Strength", "Endurance", "General Fitness"];
 
-const EMPTY_DRAFT = {
+const EMPTY_PLAN = () => ({
   planId: null,
-  basedOn: null,
   name: "",
   clientId: "",
-  goal: "Muscle gain",
-  duration: "4 weeks",
-  frequency: "3 days / week",
-  startDate: new Date().toISOString().slice(0, 10),
+  goal: "Muscle Gain",
+  duration: "4 Weeks",
+  frequency: "4 days/week",
+  startDate: "",
   notes: "",
-  attachment: "",
-  activeDay: "mon",
+  status: "Draft",
   days: [
-    { id: "mon", label: "Mon · Push", exercises: [] },
-    { id: "wed", label: "Wed · Pull", exercises: [] },
-    { id: "fri", label: "Fri · Legs", exercises: [] },
+    {
+      id: `day-${Date.now()}`,
+      label: "Day 1 — Full Body",
+      exercises: [{ id: `ex-${Date.now()}`, name: "", sets: "3", reps: "10", rest: "60s", load: "" }],
+    },
   ],
-};
-
-let rowSeq = 0;
+});
 
 export default function TrainerWorkoutPlans() {
   const { user } = useAuth();
-  const trainerId = user?.role?.toUpperCase() === "TRAINER" ? user.id : DEMO_TRAINER_ID;
   const [clients, setClients] = useState([]);
-  const [workoutPlans, setWorkoutPlans] = useState([]);
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
-  const [message, setMessage] = useState(null);
+  const [plans, setPlans] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [draft, setDraft] = useState(EMPTY_PLAN);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState(null);
 
-  const load = useCallback(async (selectFirst = false) => {
-    try {
-      const res = await trainerService.getWorkoutPlans(trainerId);
-      setClients(res.clients || []);
-      setWorkoutPlans(res.plans || []);
-      if (selectFirst && res.plans?.length) {
-        const p = res.plans[0];
-        setDraft({ ...EMPTY_DRAFT, ...p, activeDay: "mon" });
-      }
-    } catch (err) {
-      setMessage({ tone: "error", text: err.message });
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    setLoading(true);
+    trainerService
+      .getWorkoutPlans(user.id)
+      .then((res) => {
+        if (cancelled) return;
+        const clientList = res?.clients || [];
+        const planList = res?.plans || [];
+        setClients(clientList);
+        setPlans(planList);
+        if (planList[0]) {
+          setSelectedId(planList[0].planId);
+          setDraft(planList[0]);
+        } else if (clientList[0]) {
+          setDraft((d) => ({ ...d, clientId: String(clientList[0].id) }));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || "Could not load workout plans.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  function addDay() {
+    const nextNum = (draft.days?.length || 0) + 1;
+    setDraft((d) => ({
+      ...d,
+      days: [
+        ...(d.days || []),
+        {
+          id: `day-${Date.now()}`,
+          label: `Day ${nextNum} — Training`,
+          exercises: [
+            { id: `ex-${Date.now()}`, name: "", sets: "3", reps: "10", rest: "60s", load: "" },
+          ],
+        },
+      ],
+    }));
+  }
+
+  function addExercise(dayIdx) {
+    setDraft((d) => ({
+      ...d,
+      days: d.days.map((day, idx) =>
+        idx === dayIdx
+          ? {
+              ...day,
+              exercises: [
+                ...day.exercises,
+                { id: `ex-${Date.now()}`, name: "", sets: "3", reps: "10", rest: "60s", load: "" },
+              ],
+            }
+          : day,
+      ),
+    }));
+  }
+
+  function updateExercise(dayIdx, exIdx, field, value) {
+    setDraft((d) => ({
+      ...d,
+      days: d.days.map((day, idx) =>
+        idx === dayIdx
+          ? {
+              ...day,
+              exercises: day.exercises.map((ex, j) => (j === exIdx ? { ...ex, [field]: value } : ex)),
+            }
+          : day,
+      ),
+    }));
+  }
+
+  function removeExercise(dayIdx, exIdx) {
+    setDraft((d) => ({
+      ...d,
+      days: d.days.map((day, idx) =>
+        idx === dayIdx
+          ? { ...day, exercises: day.exercises.filter((_, j) => j !== exIdx) }
+          : day,
+      ),
+    }));
+  }
+
+  async function save(targetStatus) {
+    setNotice(null);
+    if (!draft.name.trim()) {
+      return setNotice({ tone: "error", text: "Enter a plan title before saving." });
     }
-  }, [trainerId]);
-
-  useEffect(() => { load(true); }, [load]);
-
-  const clientName = (id) => clients.find((c) => c.id === id)?.name ?? "Unassigned";
-  const patch = (changes) => { setMessage(null); setDraft((d) => ({ ...d, ...changes })); };
-
-  const day = draft.days.find((d) => d.id === draft.activeDay) ?? draft.days[0];
-  const setExercises = (exercises) =>
-      patch({ days: draft.days.map((d) => (d.id === day.id ? { ...d, exercises } : d)) });
-  const editRow = (id, key, value) =>
-      setExercises(day.exercises.map((row) => (row.id === id ? { ...row, [key]: value } : row)));
-
-  const library = useMemo(
-      () =>
-          workoutPlans.map((plan) => ({
-            id: plan.planId,
-            name: plan.name,
-            subtitle: `${clientName(plan.clientId)} · ${plan.duration}${plan.status === "draft" ? " · Draft" : ""}`,
-            tone: plan.status === "draft" ? "warn" : undefined,
-          })),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [workoutPlans, clients],
-  );
-
-  const assigned = workoutPlans.filter((p) => p.status === "assigned").length;
-  const drafts = workoutPlans.filter((p) => p.status === "draft").length + (draft.planId ? 0 : 1);
-  const statusLabel = draft.planId && workoutPlans.find((p) => p.planId === draft.planId)?.status === "assigned" ? "ASSIGNED" : "DRAFT";
-
-  const loadPlan = (id) => {
-    const plan = workoutPlans.find((p) => p.planId === id);
-    if (!plan) return;
-    setMessage(null);
-    setDraft({ ...EMPTY_DRAFT, ...plan, basedOn: plan.planId, activeDay: "mon" });
-  };
-
-  const startFresh = () => {
-    setMessage(null);
-    setDraft({ ...EMPTY_DRAFT, clientId: clients[0]?.id || "" });
-  };
-
-  const validate = (forAssign) => {
-    if (!draft.name.trim()) return "Give the plan a name first.";
-    if (forAssign) {
-      if (!draft.clientId) return "Choose a client to assign this plan to.";
-      if (!draft.days.some((d) => d.exercises.some((row) => row.name.trim()))) return "Add at least one exercise before assigning.";
-    }
-    return "";
-  };
-
-  const commit = async (status) => {
-    const problem = validate(status === "assigned");
-    if (problem) return setMessage({ tone: "error", text: problem });
+    setSaving(true);
     try {
-      const saved = await trainerService.saveWorkoutPlan(trainerId, { ...draft, status });
-      await load(false);
-      setDraft((d) => ({ ...d, ...saved, activeDay: d.activeDay }));
-      setMessage({
+      const saved = await trainerService.saveWorkoutPlan(user.id, {
+        ...draft,
+        clientId: draft.clientId || clients[0]?.id || "",
+        status: targetStatus,
+      });
+      setPlans((prev) => {
+        const exists = prev.some((p) => p.planId === saved.planId);
+        return exists ? prev.map((p) => (p.planId === saved.planId ? saved : p)) : [saved, ...prev];
+      });
+      setSelectedId(saved.planId);
+      setDraft(saved);
+      setNotice({
         tone: "success",
-        text: status === "assigned"
-            ? `Assigned to ${clientName(saved.clientId)} and saved to the backend.`
-            : "Draft saved to the backend.",
+        text: targetStatus === "Active" ? "Workout plan saved and assigned." : "Draft saved.",
       });
     } catch (err) {
-      setMessage({ tone: "error", text: err.message });
+      setNotice({ tone: "error", text: err.message || "Could not save workout plan." });
+    } finally {
+      setSaving(false);
     }
-  };
+  }
+
+  function handleImport(raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      setDraft((d) => ({ ...d, ...parsed, planId: d.planId }));
+      setNotice({ tone: "info", text: "Template fields imported into the editor." });
+    } catch {
+      setNotice({ tone: "error", text: "Upload a valid JSON workout template." });
+    }
+  }
 
   return (
-      <TrainerShell breadcrumb="Workout plans" title="Workout plans" subtitle="Build routines, upload plans, and assign them to your clients.">
-        <div className="grid gap-[18px] lg:grid-cols-[300px_minmax(0,1fr)]">
-          <PlanLibrary
-              title="Workout library"
-              summary={`${assigned} assigned plans · ${drafts} draft`}
-              plans={library}
-              selectedId={draft.planId ?? draft.basedOn}
-              onSelect={loadPlan}
-              fileName={draft.attachment}
-              onFile={(attachment) => patch({ attachment })}
-              footer={
-                <>
-                  Reuse a saved plan or{" "}
-                  <button type="button" onClick={startFresh} className="font-semibold text-[#8cbaff] underline-offset-2 hover:underline">
-                    start fresh
-                  </button>.
-                </>
-              }
-          />
-          <PlanEditorFrame
-              title="Create workout plan"
-              statusLabel={statusLabel}
-              onSaveDraft={() => commit("draft")}
-              startDate={draft.startDate}
-              onStartDate={(startDate) => patch({ startDate })}
-              assignLabel="Assign workout plan"
-              onAssign={() => commit("assigned")}
-              message={message}
-          >
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_240px]">
-              <div>
-                <Label htmlFor="wp-name">Plan name</Label>
-                <TextInput id="wp-name" value={draft.name} onChange={(e) => patch({ name: e.target.value })} placeholder="e.g. Upper body push" />
-              </div>
-              <div>
-                <Label htmlFor="wp-client">Assign to client</Label>
-                <SelectInput
-                    id="wp-client"
-                    label="Assign to client"
-                    value={draft.clientId}
-                    onChange={(clientId) => {
-                      const goal = clients.find((c) => c.id === clientId)?.goal;
-                      patch({ clientId, ...(GOALS.includes(goal) ? { goal } : {}) });
-                    }}
-                    options={clients.map((c) => ({ value: c.id, label: c.name }))}
+    <TrainerLayout
+      sectionLabel="Program Builder"
+      pageTitle="Workout Plans"
+      subtitle="Build structured multi-day splits and assign training routines to clients."
+    >
+      {error && (
+        <Notice tone="error" className="mb-6">
+          {error}
+        </Notice>
+      )}
+
+      {loading ? (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="h-80 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-4" />
+          <div className="h-80 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-8" />
+        </div>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <PlanLibrary
+              title="Workout Templates"
+              plans={plans}
+              selectedId={selectedId}
+              search={search}
+              onSearchChange={setSearch}
+              onSelect={(plan) => {
+                setSelectedId(plan.planId);
+                setDraft(plan);
+                setNotice(null);
+              }}
+              onCreateNew={() => {
+                setSelectedId(null);
+                setDraft({ ...EMPTY_PLAN(), clientId: String(clients[0]?.id || "") });
+                setNotice(null);
+              }}
+            />
+          </div>
+
+          <div className="lg:col-span-8">
+            <PlanEditorFrame
+              title={draft.name || "New Workout Plan"}
+              subtitle="Configure split schedule, client assignment, and exercises"
+              status={draft.status}
+              notice={notice}
+              saving={saving}
+              onSaveDraft={() => save("Draft")}
+              onPublish={() => save("Active")}
+            >
+              <UploadBox label="Import workout plan JSON" accept=".json" onFileParsed={handleImport} />
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField
+                  label="Plan title"
+                  placeholder="Hypertrophy 4-Day Split"
+                  value={draft.name}
+                  onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                />
+                <SelectField
+                  label="Assign to client"
+                  value={String(draft.clientId)}
+                  onChange={(e) => setDraft((d) => ({ ...d, clientId: e.target.value }))}
+                  options={clients.map((c) => ({ value: String(c.id), label: `${c.name} (${c.goal})` }))}
                 />
               </div>
-            </div>
-            <div className="mt-[15px] grid gap-4 sm:grid-cols-[214fr_204fr_214fr]">
-              <div>
-                <Label htmlFor="wp-goal">Goal</Label>
-                <SelectInput id="wp-goal" label="Goal" value={draft.goal} onChange={(goal) => patch({ goal })} options={GOALS} />
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <SelectField
+                  label="Goal"
+                  value={draft.goal}
+                  onChange={(e) => setDraft((d) => ({ ...d, goal: e.target.value }))}
+                  options={GOAL_OPTIONS}
+                />
+                <TextField
+                  label="Duration"
+                  placeholder="6 Weeks"
+                  value={draft.duration}
+                  onChange={(e) => setDraft((d) => ({ ...d, duration: e.target.value }))}
+                />
+                <TextField
+                  label="Frequency"
+                  placeholder="4 days/week"
+                  value={draft.frequency}
+                  onChange={(e) => setDraft((d) => ({ ...d, frequency: e.target.value }))}
+                />
               </div>
-              <div>
-                <Label htmlFor="wp-duration">Duration</Label>
-                <SelectInput id="wp-duration" label="Duration" value={draft.duration} onChange={(duration) => patch({ duration })} options={DURATIONS} />
-              </div>
-              <div>
-                <Label htmlFor="wp-frequency">Frequency</Label>
-                <SelectInput id="wp-frequency" label="Frequency" value={draft.frequency} onChange={(frequency) => patch({ frequency })} options={FREQUENCIES} />
-              </div>
-            </div>
-            <h3 className="mt-[19px] text-[15px] font-semibold leading-[22px]">Weekly routine</h3>
-            <div role="tablist" aria-label="Weekly routine" className="mt-[10px] grid grid-cols-3 gap-2">
-              {draft.days.map((d) => (
-                  <button
-                      key={d.id}
-                      role="tab"
-                      type="button"
-                      aria-selected={d.id === day.id}
-                      onClick={() => patch({ activeDay: d.id })}
-                      className={cx(
-                          "h-9 rounded-[9px] text-xs font-medium transition duration-200 focus-visible:ring-2 focus-visible:ring-[#3b82f6]/70 focus-visible:outline-none",
-                          d.id === day.id ? "bg-[#284b7a] text-[#a8ceff]" : "bg-[#17212f] text-[#afbdcf] hover:bg-[#1b2a3c] hover:text-[#f8fafc]",
-                      )}
+
+              <TextArea
+                label="Coaching notes"
+                placeholder="Warm-up guidance, RPE targets, or progression instructions…"
+                value={draft.notes || ""}
+                onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
+              />
+
+              {/* Split Days */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Training Split Days
+                  </h3>
+                  <Button variant="secondary" size="sm" onClick={addDay}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Add Day</span>
+                  </Button>
+                </div>
+
+                {(draft.days || []).map((day, dayIdx) => (
+                  <div
+                    key={day.id || dayIdx}
+                    className="space-y-3 rounded-xl border border-[#2b394c] bg-[#101826] p-4"
                   >
-                    {d.label}
-                  </button>
-              ))}
-            </div>
-            <div className="mt-[22px] overflow-x-auto">
-              <div className="min-w-[560px]">
-                <div className={cx(COLUMNS, "pb-[10px] text-[10px] font-semibold leading-[15px] text-[#afbdcf]")}>
-                  <span>EXERCISE</span><span>SETS</span><span>REPS</span><span>REST</span><span>LOAD</span><span />
-                </div>
-                <div key={day.id} role="tabpanel" className="animate-fade-in border-t border-[#374658]">
-                  {day.exercises.map((row) => (
-                      <div key={row.id} className={cx(COLUMNS, "h-[49px] border-b border-[#374658]")}>
-                        <input
-                            aria-label="Exercise name"
-                            value={row.name}
-                            onChange={(e) => editRow(row.id, "name", e.target.value)}
-                            placeholder="Exercise name"
-                            className="h-8 w-full min-w-0 rounded-[7px] bg-transparent text-xs font-medium text-[#f8fafc] outline-none transition placeholder:text-[#afbdcf] focus:bg-[#17212f] focus:px-2 focus:ring-2 focus:ring-[#3b82f6]/70"
-                        />
-                        {["sets", "reps", "rest", "load"].map((key) => (
-                            <input key={key} aria-label={key} value={row[key]} onChange={(e) => editRow(row.id, key, e.target.value)} className={cell} />
-                        ))}
-                        <button
-                            type="button"
-                            aria-label={`Remove ${row.name || "exercise"}`}
-                            onClick={() => setExercises(day.exercises.filter((r) => r.id !== row.id))}
-                            className="size-6 rounded text-base leading-none text-[#afbdcf] transition hover:text-[#f4a3b5] focus-visible:ring-2 focus-visible:ring-[#3b82f6]/70 focus-visible:outline-none"
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <TextField
+                        label="Day label"
+                        labelVisible={false}
+                        compact
+                        value={day.label}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            days: d.days.map((dy, i) =>
+                              i === dayIdx ? { ...dy, label: e.target.value } : dy,
+                            ),
+                          }))
+                        }
+                        className="flex-1"
+                      />
+                      <Button variant="ghost" size="sm" onClick={() => addExercise(dayIdx)}>
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Add Exercise</span>
+                      </Button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {day.exercises.map((ex, exIdx) => (
+                        <div
+                          key={ex.id || exIdx}
+                          className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center"
                         >
-                          ×
-                        </button>
-                      </div>
-                  ))}
-                  {day.exercises.length === 0 && (
-                      <p className="border-b border-[#374658] py-[15px] text-xs text-[#afbdcf]">No exercises for this day yet.</p>
-                  )}
-                </div>
+                          <TextField
+                            label="Exercise"
+                            labelVisible={false}
+                            compact
+                            placeholder="Exercise name"
+                            value={ex.name}
+                            onChange={(e) => updateExercise(dayIdx, exIdx, "name", e.target.value)}
+                            className="sm:col-span-5"
+                          />
+                          <TextField
+                            label="Sets"
+                            labelVisible={false}
+                            compact
+                            placeholder="Sets"
+                            value={ex.sets}
+                            onChange={(e) => updateExercise(dayIdx, exIdx, "sets", e.target.value)}
+                            className="sm:col-span-2"
+                          />
+                          <TextField
+                            label="Reps"
+                            labelVisible={false}
+                            compact
+                            placeholder="Reps"
+                            value={ex.reps}
+                            onChange={(e) => updateExercise(dayIdx, exIdx, "reps", e.target.value)}
+                            className="sm:col-span-2"
+                          />
+                          <TextField
+                            label="Load"
+                            labelVisible={false}
+                            compact
+                            placeholder="Load kg"
+                            value={ex.load}
+                            onChange={(e) => updateExercise(dayIdx, exIdx, "load", e.target.value)}
+                            className="sm:col-span-2"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeExercise(dayIdx, exIdx)}
+                            aria-label="Remove exercise"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#2b394c] text-slate-400 hover:border-rose-500/40 hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
-            <TextButton className="mt-[14px]" onClick={() => setExercises([...day.exercises, { id: `n${++rowSeq}`, name: "", sets: "3", reps: "10", rest: "60 sec", load: "20 kg" }])}>
-              + Add exercise
-            </TextButton>
-            <div className="mt-[15px]">
-              <Label htmlFor="wp-notes">Coaching notes</Label>
-              <TextArea id="wp-notes" rows={1} value={draft.notes} onChange={(e) => patch({ notes: e.target.value })} className="h-9" placeholder="Anything the client should keep in mind" />
-            </div>
-          </PlanEditorFrame>
+            </PlanEditorFrame>
+          </div>
         </div>
-      </TrainerShell>
+      )}
+    </TrainerLayout>
   );
 }

@@ -1,138 +1,109 @@
-// frontend/src/pages/member/WorkoutPlanPage.jsx
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Dumbbell } from "lucide-react";
-import MemberLayout from "../../components/MemberLayout";
-import SectionCard from "../../components/SectionCard";
-import PlanCalendar from "../../components/PlanCalendar";
-import PlanDetails from "../../components/PlanDetails";
-import DietPlan from "../../components/DietPlan";
-import RescheduleForm from "../../components/RescheduleForm";
+import { useEffect, useRef, useState } from "react";
+import MemberLayout from "../../components/layout/MemberLayout";
+import PlanCalendar from "../../components/member/PlanCalendar";
+import PlanDetails from "../../components/member/PlanDetails";
+import DietPlanCard from "../../components/member/DietPlanCard";
+import RescheduleForm from "../../components/member/RescheduleForm";
+import Notice from "../../components/ui/Notice";
 import { useAuth } from "../../context/AuthContext";
 import { memberService } from "../../services/memberService";
-import { fetchHolidays } from "../../data/holidays";
-import { iso } from "../../data/workoutPlans";
-
-const TODAY = new Date();
-const TODAY_ISO = iso(TODAY);
-
-const EMPTY_DIET = {
-  kcal: "2,400",
-  protein: "150g",
-  carbs: "260g",
-  water: "3.0L",
-  meals: [],
-};
+import { todayIso } from "../../utils/scheduleDates";
 
 export default function WorkoutPlanPage() {
   const { user } = useAuth();
-  const [view, setView] = useState({ y: TODAY.getFullYear(), m: TODAY.getMonth() });
-  const [selected, setSelected] = useState(TODAY_ISO);
-  const [holidays, setHolidays] = useState({});
-  const [sessionsList, setSessionsList] = useState([]);
-  const [diet, setDiet] = useState(EMPTY_DIET);
-  const [requests, setRequests] = useState({});
+  const [data, setData] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(todayIso());
+  const [rescheduleTargetId, setRescheduleTargetId] = useState("");
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const rescheduleWrapRef = useRef(null);
 
-  const loadPlan = useCallback(async () => {
+  useEffect(() => {
     if (!user?.id) return;
-    try {
-      const data = await memberService.getWorkoutPlan(user.id);
-      setSessionsList(data.sessions || []);
-      if (data.diet) setDiet(data.diet);
-      const reqMap = {};
-      for (const r of data.requests || []) {
-        reqMap[r.originalDate] = r;
-      }
-      setRequests(reqMap);
-    } catch (err) {
-      setError(err.message);
-    }
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    memberService
+      .getWorkoutPlan(user.id)
+      .then((res) => {
+        if (cancelled) return;
+        setData(res);
+        const firstUpcoming = (res?.sessions || []).find((s) =>
+          ["upcoming", "scheduled"].includes(String(s.status || "").toLowerCase()),
+        );
+        const fallback = firstUpcoming || res?.sessions?.[0];
+        if (fallback?.date) setSelectedDate(fallback.date);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || "Could not load workout plan.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user?.id]);
 
-  useEffect(() => {
-    loadPlan();
-  }, [loadPlan]);
+  const sessions = data?.sessions || [];
+  const selectedSession = sessions.find((s) => s.date === selectedDate) || null;
 
-  useEffect(() => {
-    fetchHolidays(view.y).then((map) => setHolidays((h) => ({ ...h, ...map }))).catch(() => {});
-  }, [view.y]);
-
-  const planByDate = useMemo(() => {
-    const map = {};
-    for (const s of sessionsList) {
-      map[s.date] = s;
-    }
-    return map;
-  }, [sessionsList]);
-
-  const planFor = useCallback((dateIso) => planByDate[dateIso] || null, [planByDate]);
-
-  const reschedulableSessions = useMemo(
-      () => sessionsList.filter((s) => s.date >= TODAY_ISO && s.status === "SCHEDULED" && !requests[s.date]),
-      [sessionsList, requests]
-  );
-
-  const shift = (delta) =>
-      setView(({ y, m }) => {
-        const d = new Date(y, m + delta, 1);
-        return { y: d.getFullYear(), m: d.getMonth() };
-      });
-
-  const submitRequest = async ({ session, newDate, slot, reason }) => {
-    const target = planByDate[session];
-    if (!target || !user?.id) return;
-    setError("");
-    try {
-      const created = await memberService.requestReschedule(user.id, {
-        sessionId: target.id,
-        newDate,
-        slot,
-        reason,
-      });
-      setRequests((r) => ({ ...r, [created.originalDate]: created }));
-    } catch (err) {
-      setError(err.message);
-    }
-  };
+  async function handleRequestReschedule(payload) {
+    const created = await memberService.requestReschedule(user.id, payload);
+    setData((prev) => ({
+      ...prev,
+      requests: [created, ...(prev?.requests || [])],
+    }));
+  }
 
   return (
-      <MemberLayout pageTitle="Workout Plan" PageIcon={Dumbbell}>
-        {error && <p className="mb-3 rounded-xl bg-red-500/20 px-4 py-2 text-sm text-red-200">{error}</p>}
-        <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
-          <div className="flex flex-col gap-5">
-            <SectionCard title="Schedule" delay={100}>
-              <PlanCalendar
-                  year={view.y}
-                  month={view.m}
-                  selected={selected}
-                  todayIso={TODAY_ISO}
-                  planFor={planFor}
-                  holidays={holidays}
-                  pending={requests}
-                  onSelect={setSelected}
-                  onPrev={() => shift(-1)}
-                  onNext={() => shift(1)}
-              />
-            </SectionCard>
-            <SectionCard title="Reschedule" delay={260}>
-              <RescheduleForm
-                  sessions={reschedulableSessions}
-                  selectedIso={selected}
-                  todayIso={TODAY_ISO}
-                  holidays={holidays}
-                  onSubmit={submitRequest}
-              />
-            </SectionCard>
+    <MemberLayout
+      sectionLabel="Training & Nutrition"
+      pageTitle="Workout & Diet Plan"
+      subtitle="Browse your training calendar, session exercises, and daily nutrition targets."
+    >
+      {error && (
+        <Notice tone="error" className="mb-6">
+          {error}
+        </Notice>
+      )}
+
+      {loading && !data ? (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="h-80 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-5" />
+          <div className="h-80 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-7" />
+        </div>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-5">
+            <PlanCalendar
+              sessions={sessions}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+            />
+            <DietPlanCard diet={data?.diet} />
           </div>
-          <div className="flex flex-col gap-5">
-            <SectionCard title="Details" delay={160}>
-              <PlanDetails key={selected} dateIso={selected} plan={planFor(selected)} holiday={holidays[selected]} request={requests[selected]} />
-            </SectionCard>
-            <SectionCard title="Diet Plan" delay={320}>
-              <DietPlan key={selected} diet={diet} />
-            </SectionCard>
+
+          <div className="space-y-5 lg:col-span-7">
+            <PlanDetails
+              session={selectedSession}
+              onOpenReschedule={(session) => {
+                setRescheduleTargetId(String(session.id));
+                rescheduleWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }}
+            />
+            <div ref={rescheduleWrapRef}>
+              <RescheduleForm
+                key={rescheduleTargetId || "default"}
+                sessions={sessions}
+                requests={data?.requests || []}
+                defaultSessionId={rescheduleTargetId}
+                onSubmit={handleRequestReschedule}
+              />
+            </div>
           </div>
         </div>
-      </MemberLayout>
+      )}
+    </MemberLayout>
   );
 }

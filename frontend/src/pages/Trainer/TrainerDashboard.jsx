@@ -1,225 +1,263 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import TrainerShell from "../../components/TrainerShell";
-import { CountUp, Pill } from "../../components/trainer/TrainerUI";
+import { useMemo, useState } from "react";
+import { AlertCircle, ArrowRight, CalendarCheck2, Clock } from "lucide-react";
+import TrainerLayout from "../../components/layout/TrainerLayout";
+import Avatar from "../../components/ui/Avatar";
+import Button from "../../components/ui/Button";
+import { Card, CardHeader } from "../../components/ui/Card";
+import Notice from "../../components/ui/Notice";
+import { SearchInput, SelectField } from "../../components/ui/FormFields";
+import { StatTile } from "../../components/ui/StatTile";
+import StatusBadge from "../../components/ui/StatusBadge";
 import { useAuth } from "../../context/AuthContext";
-import { dashboardService } from "../../services/dashboardService";
-import { DEMO_TRAINER_ID } from "../../services/trainerService";
-
-const FILTERS = [
-  { value: "all", label: "All clients" },
-  { value: "needs-diet", label: "Needs a diet plan" },
-  { value: "needs-workout", label: "Needs a workout plan" },
-];
-
-const matchesFilter = {
-  all: () => true,
-  "needs-diet": (client) => client.diet === "not-set",
-  "needs-workout": (client) => client.workout === "not-set",
-};
-
-const card = "animate-fade-up overflow-hidden rounded-[18px] bg-[#1f2937]";
-
-function PlanPill({ status }) {
-  return <Pill tone={status === "active" ? "success" : "warn"} className="w-[69px]">{status === "active" ? "Active" : "Not set"}</Pill>;
-}
-
-function StatCard({ stat, index }) {
-  return (
-      <div className={`${card} h-24 px-[18px] pt-[13px]`} style={{ animationDelay: `${200 + index * 70}ms` }}>
-        <p className="text-xs font-medium leading-[17px] text-[#afbdcf]">{stat.label}</p>
-        <div className="mt-1 grid grid-cols-[minmax(45px,auto)_1fr] items-end">
-          <span className="text-[28px] font-semibold leading-[41px] tabular-nums text-[#f8fafc]"><CountUp key={stat.value} value={stat.value} /></span>
-          <span className={`whitespace-nowrap pb-1 text-[10px] leading-[15px] ${stat.tone === "warn" ? "text-[#f8cf7d]" : "text-[#afbdcf]"}`}>
-          {stat.note}
-        </span>
-        </div>
-      </div>
-  );
-}
-
-const EMPTY_DATA = {
-  trainer: { name: "John Smith", role: "Personal trainer" },
-  stats: [
-    { label: "Active clients", value: 0, note: "Loading…", tone: "muted" },
-    { label: "Sessions today", value: 0, note: "", tone: "muted" },
-    { label: "Pending requests", value: 0, note: "", tone: "muted" },
-    { label: "Active plans", value: 0, note: "", tone: "muted" },
-  ],
-  clients: [],
-  attention: { count: 0, title: "Loading…", text: "", cta: "View plans", to: "/trainer/workout-plans", checkIn: "" },
-  sessionsDate: "",
-  sessions: [],
-  requests: { count: 0, text: "", to: "/trainer/rescheduling" },
-};
+import { useDashboard } from "../../hooks/useDashboard";
+import { getTrainerDashboard } from "../../services/dashboardService";
+import { fmtDate } from "../../utils/scheduleDates";
 
 export default function TrainerDashboard() {
   const { user } = useAuth();
-  const trainerId = user?.role?.toUpperCase() === "TRAINER" ? user.id : DEMO_TRAINER_ID;
-  const [data, setData] = useState(EMPTY_DATA);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const { data, loading, error } = useDashboard(getTrainerDashboard, user?.id);
 
-  useEffect(() => {
-    dashboardService.getTrainerDashboard(trainerId)
-        .then((res) => { if (res) setData(res); })
-        .catch(() => {});
-  }, [trainerId]);
+  const [search, setSearch] = useState("");
+  const [goalFilter, setGoalFilter] = useState("all");
 
-  const trainerName = user?.fullName || data.trainer.name;
-  const firstName = trainerName.split(" ")[0];
+  const clients = data?.clients || [];
+  const goals = useMemo(
+    () => ["all", ...Array.from(new Set(clients.map((c) => c.goal).filter(Boolean)))],
+    [clients],
+  );
 
-  const visibleClients = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return data.clients.filter(
-        (client) =>
-            matchesFilter[filter](client) &&
-            (!needle || client.name.toLowerCase().includes(needle) || client.goal.toLowerCase().includes(needle)),
-    );
-  }, [data.clients, query, filter]);
+  const filteredClients = clients.filter((c) => {
+    const q = search.trim().toLowerCase();
+    const matchText = !q || c.name?.toLowerCase().includes(q) || c.goal?.toLowerCase().includes(q);
+    const matchGoal = goalFilter === "all" || c.goal === goalFilter;
+    return matchText && matchGoal;
+  });
 
-  const total = data.clients.length;
-  const filterLabel = FILTERS.find((item) => item.value === filter).label;
+  const stats = data?.stats || [];
+  const attention = data?.attention;
+  const sessions = data?.sessions || [];
+  const requests = data?.requests;
 
   return (
-      <TrainerShell
-          breadcrumb="Dashboard"
-          title={`Welcome, ${firstName}!`}
-          subtitle="Your clients, sessions, and coaching priorities in one place."
-          trainerName={trainerName}
-          trainerRole={data.trainer.role}
-      >
-        <div className="grid grid-cols-1 gap-[18px] min-[520px]:grid-cols-2 lg:grid-cols-4">
-          {data.stats.map((stat, index) => (
-              <StatCard key={stat.label} stat={stat} index={index} />
-          ))}
-        </div>
-        <div className="mt-[18px] grid gap-[18px] lg:grid-cols-[minmax(0,1fr)_350px]">
-          <div className="flex min-w-0 flex-col gap-[18px]">
-            <section className={`${card} px-5 pb-[17px] pt-[18px]`} style={{ animationDelay: "480ms" }}>
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-[19px] font-semibold leading-7">My clients</h2>
-                <span className="text-[11px] leading-4 text-[#afbdcf] sm:mr-[39px]">
-                {total} {total === 1 ? "client" : "clients"}
-              </span>
-              </div>
-              <div className="mt-3 flex flex-col gap-[15px] text-xs sm:flex-row sm:items-center">
-                <label className="relative block flex-1">
-                  <span className="sr-only">Search clients by name</span>
-                  <input
-                      type="search"
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Search clients by name…"
-                      className="h-9 w-full rounded-[9px] bg-[#17212f] px-[13px] text-xs text-[#f8fafc] outline-none transition-shadow placeholder:text-[#afbdcf] focus:ring-2 focus:ring-[#3b82f6]/70"
-                  />
-                </label>
-                <div className="relative h-[34px] shrink-0 rounded-[17px] bg-[#2c3a4d] text-xs font-semibold transition-colors focus-within:ring-2 focus-within:ring-[#3b82f6]/70 hover:bg-[#33445a] sm:w-[209px]">
-                <span className="flex h-full items-center justify-center whitespace-pre" aria-hidden="true">
-                  {filterLabel}{"  ▾"}
-                </span>
-                  <select
-                      aria-label="Filter clients"
-                      value={filter}
-                      onChange={(event) => setFilter(event.target.value)}
-                      className="absolute inset-0 size-full cursor-pointer rounded-[17px] opacity-0"
-                  >
-                    {FILTERS.map((item) => (
-                        <option key={item.value} value={item.value}>{item.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="mt-[19px] overflow-x-auto">
-                <table className="w-full min-w-[580px] table-fixed border-collapse text-left">
-                  <thead>
-                  <tr className="border-b border-[#374658] text-[10px] font-semibold leading-[15px] text-[#afbdcf]">
-                    <th scope="col" className="w-[41.8%] pb-[10px] font-semibold">CLIENT / GOAL</th>
-                    <th scope="col" className="w-[20.1%] pb-[10px] font-semibold">WORKOUT</th>
-                    <th scope="col" className="w-[17.7%] pb-[10px] font-semibold">DIET</th>
-                    <th scope="col" className="pb-[10px] font-semibold">NEXT SESSION</th>
-                  </tr>
-                  </thead>
-                  <tbody>
-                  {visibleClients.map((client) => (
-                      <tr key={client.id} className="h-12 border-b border-[#374658] align-middle transition-colors first:h-[54px] last:border-b-0 hover:bg-white/[0.03] [&:first-child>td]:pt-[6px]">
-                        <td>
-                          <p className="text-[13px] font-medium leading-[19px] text-[#f8fafc]">{client.name}</p>
-                          <p className="text-[10px] leading-[15px] text-[#afbdcf]">{client.goal}</p>
-                        </td>
-                        <td><PlanPill status={client.workout} /></td>
-                        <td><PlanPill status={client.diet} /></td>
-                        <td className="text-[10px] leading-[15px] text-[#afbdcf]">{client.nextSession}</td>
-                      </tr>
-                  ))}
-                  {visibleClients.length === 0 && (
-                      <tr className="h-12">
-                        <td colSpan={4} className="pt-3 text-xs text-[#afbdcf]">No clients match your search.</td>
-                      </tr>
-                  )}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-5 flex items-center justify-between gap-3 text-[11px] leading-4">
-                <p className="text-[#afbdcf]">
-                  {visibleClients.length === total
-                      ? `Showing all ${total} assigned clients`
-                      : `Showing ${visibleClients.length} of ${total} assigned clients`}
-                </p>
-                <Link to="/trainer/workout-plans" className="mr-[37px] font-semibold text-[#8cbaff] transition-colors hover:text-[#b3d1ff] max-sm:mr-0">
-                  Manage plans →
-                </Link>
-              </div>
-            </section>
-            <section className={`${card} px-5 pb-[25px] pt-[18px]`} style={{ animationDelay: "560ms" }}>
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold leading-[26px]">Needs your attention</h2>
-                <span className="inline-flex h-6 w-[87px] items-center justify-center rounded-xl bg-[#453923] text-[10px] font-medium text-[#f8cf7d]">
-                {data.attention.count} {data.attention.count === 1 ? "action" : "actions"}
-              </span>
-              </div>
-              <p className="mt-4 text-sm font-medium leading-5">{data.attention.title}</p>
-              <p className="mt-[6px] text-xs leading-[17px] text-[#afbdcf]">{data.attention.text}</p>
-              <div className="mt-[19px] flex flex-wrap items-center justify-between gap-3">
-                <Link to={data.attention.to} className="inline-flex h-[34px] w-[153px] items-center justify-center rounded-[17px] bg-[#3b82f6] text-xs font-semibold text-[#f8fafc] transition hover:bg-[#5b9bf8] active:scale-[0.98]">
-                  {data.attention.cta}
-                </Link>
-                <span className="text-[11px] leading-4 text-[#afbdcf] sm:mr-[82px]">{data.attention.checkIn}</span>
-              </div>
-            </section>
+    <TrainerLayout
+      sectionLabel="Coaching Hub"
+      pageTitle={data?.trainer?.name ? `Coach ${data.trainer.name.split(" ")[0]}` : "Trainer Dashboard"}
+      subtitle={
+        data?.trainer?.role ||
+        "Monitor your roster, run daily sessions, and keep training plans up to date."
+      }
+      headerRight={
+        <Button variant="primary" size="md" to="/trainer/schedule">
+          <CalendarCheck2 className="h-4 w-4" aria-hidden="true" />
+          <span>Open Weekly Schedule</span>
+        </Button>
+      }
+    >
+      {error && (
+        <Notice tone="error" className="mb-6">
+          {error}
+        </Notice>
+      )}
+
+      {loading && !data ? (
+        <div className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div
+                key={n}
+                className="h-24 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d]"
+              />
+            ))}
           </div>
-          <section className={`${card} flex flex-col px-5 pb-[26px] pt-[18px]`} style={{ animationDelay: "520ms" }}>
-            <h2 className="text-lg font-semibold leading-[26px]">Today’s sessions</h2>
-            <p className="mt-[5px] text-[11px] leading-4 text-[#afbdcf]">{data.sessionsDate}</p>
-            <hr className="mt-[14px] border-0 border-t border-[#374658]" />
-            <ul className="mt-[20px] flex flex-col gap-4">
-              {data.sessions.length === 0 ? (
-                  <li className="text-xs text-[#afbdcf]">No sessions scheduled for today.</li>
-              ) : (
-                  data.sessions.map((session) => (
-                      <li key={session.id}>
-                        <Link to="/trainer/schedule" className="relative block h-24 rounded-xl bg-[#17212f] px-[15px] pt-3 transition-colors hover:bg-[#1b2a3c]">
-                          <span className="absolute left-0 top-[15px] h-[66px] w-[3px] rounded-[2px] bg-[#3b82f6]" aria-hidden="true" />
-                          <span className="block text-[11px] font-semibold leading-4 text-[#8cbaff]">{session.time}</span>
-                          <span className="mt-[6px] block text-sm font-semibold leading-5 text-[#f8fafc]">{session.client}</span>
-                          <span className="mt-[6px] block text-[11px] leading-4 text-[#afbdcf]">{session.detail}</span>
-                        </Link>
-                      </li>
-                  ))
-              )}
-            </ul>
-            <div className="mt-auto pt-7">
-              <hr className="border-0 border-t border-[#374658]" />
-              <p className="mt-[18px] text-sm font-semibold leading-5">
-                {data.requests.count} rescheduling {data.requests.count === 1 ? "request" : "requests"}
-              </p>
-              <p className="mt-1 text-[11px] leading-4 text-[#afbdcf]">{data.requests.text}</p>
-              <Link to={data.requests.to} className="mt-5 flex h-[34px] w-full items-center justify-center rounded-[17px] bg-[#3b82f6] text-xs font-semibold text-[#f8fafc] transition hover:bg-[#5b9bf8] active:scale-[0.98]">
-                Review requests
-              </Link>
-            </div>
-          </section>
+          <div className="h-72 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d]" />
         </div>
-      </TrainerShell>
+      ) : (
+        <div className="space-y-6">
+          {/* 4-Column Stat Strip */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {stats.map((s, idx) => (
+              <StatTile
+                key={s.label}
+                label={s.label}
+                value={s.value}
+                decimals={0}
+                note={s.note}
+                tone={s.tone}
+                delay={idx * 45}
+              />
+            ))}
+          </div>
+
+          {/* Main 2-Column Roster + Today Sidebar */}
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* Client Roster (7 cols) */}
+            <Card delay={90} className="lg:col-span-7">
+              <CardHeader
+                title="Active Clients"
+                subtitle={`${filteredClients.length} member${filteredClients.length === 1 ? "" : "s"} assigned`}
+                right={
+                  <Button variant="ghost" size="sm" to="/trainer/body-metrics">
+                    <span>Body Metrics</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                }
+              />
+
+              <div className="mb-4 grid gap-2.5 sm:grid-cols-2">
+                <SearchInput
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Search client or goal…"
+                />
+                <SelectField
+                  label="Filter by goal"
+                  labelVisible={false}
+                  compact
+                  value={goalFilter}
+                  onChange={(e) => setGoalFilter(e.target.value)}
+                  options={goals.map((g) => ({
+                    value: g,
+                    label: g === "all" ? "All goals" : g,
+                  }))}
+                />
+              </div>
+
+              {filteredClients.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  No matching clients in your roster.
+                </p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {filteredClients.map((client) => (
+                    <li
+                      key={client.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2b394c] bg-[#101826] p-3.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar name={client.name} size="sm" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-white">
+                            {client.name}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-slate-400">
+                            {client.goal} · Next: {client.nextSession || "Unscheduled"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge status={String(client.workout || "not-set").toLowerCase()}>
+                          Plan: {client.workout || "Not set"}
+                        </StatusBadge>
+                        <StatusBadge status={String(client.diet || "not-set").toLowerCase()}>
+                          Diet: {client.diet || "Not set"}
+                        </StatusBadge>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            {/* Right Sidebar (5 cols) */}
+            <div className="space-y-5 lg:col-span-5">
+              {/* Needs Attention Card */}
+              {attention && (
+                <Card delay={120}>
+                  <CardHeader
+                    title={attention.title || "Needs Attention"}
+                    subtitle={attention.checkIn || "Client follow-up"}
+                    right={
+                      attention.count > 0 ? (
+                        <StatusBadge status="pending">
+                          {attention.count} action{attention.count === 1 ? "" : "s"}
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge status="completed">All clear</StatusBadge>
+                      )
+                    }
+                  />
+
+                  <div className="flex items-start gap-3 rounded-xl border border-[#2b394c] bg-[#101826] p-3.5 text-xs text-slate-200">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                    <p className="leading-relaxed">{attention.text}</p>
+                  </div>
+
+                  {attention.to && (
+                    <div className="mt-4">
+                      <Button variant="secondary" size="sm" to={attention.to}>
+                        {attention.cta || "Review items"}
+                      </Button>
+                    </div>
+                  )}
+                </Card>
+              )}
+
+              {/* Today's Sessions */}
+              <Card delay={150}>
+                <CardHeader
+                  title="Sessions Today"
+                  subtitle={fmtDate(data?.sessionsDate) || "Daily run sheet"}
+                  right={
+                    <Button variant="ghost" size="sm" to="/trainer/schedule">
+                      Full week
+                    </Button>
+                  }
+                />
+
+                {sessions.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">
+                    No coaching sessions scheduled for today.
+                  </p>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {sessions.map((s) => (
+                      <li
+                        key={s.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#2b394c] bg-[#101826] px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-white">{s.client}</p>
+                          <p className="mt-0.5 truncate text-slate-400">{s.detail}</p>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-semibold text-blue-300">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {s.time}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              {/* Reschedule Queue Summary */}
+              {requests && (
+                <Card delay={180}>
+                  <CardHeader
+                    title="Reschedule Queue"
+                    subtitle="Member schedule change requests"
+                    right={
+                      <StatusBadge status={requests.count > 0 ? "pending" : "completed"}>
+                        {requests.count} pending
+                      </StatusBadge>
+                    }
+                  />
+                  <p className="text-xs leading-relaxed text-slate-300">{requests.text}</p>
+                  <div className="mt-4">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      to={requests.to || "/trainer/rescheduling"}
+                    >
+                      Manage Reschedules
+                    </Button>
+                  </div>
+                </Card>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </TrainerLayout>
   );
 }

@@ -1,110 +1,140 @@
 import { useState } from "react";
-import { Card, PillButton } from "../MemberDashComp";
-import { Animate } from "../../Styles/Animations";
-import { formatLongDate, formatMediumDate, formatTimeRange, formatTimeSpan } from "../../utils/scheduleDates";
-import SessionStatusBadge from "./SessionStatusBadge";
-import ConfirmDialog from "./ConfirmDialog";
+import { Clock, Play, CheckCircle2, UserX } from "lucide-react";
+import Avatar from "../ui/Avatar";
+import Button from "../ui/Button";
+import { Card, CardHeader } from "../ui/Card";
+import ConfirmDialog from "../ui/ConfirmDialog";
+import StatusBadge from "../ui/StatusBadge";
+import { formatMediumDate, formatTimeRange } from "../../utils/scheduleDates";
 
-const DANGER = "!bg-[#4a2630] !text-rose-100 hover:!bg-[#5b2b38]";
+export default function SessionDetailPanel({
+  session,
+  busy = false,
+  onStart,
+  onComplete,
+  onMarkNoShow,
+}) {
+  const [confirmKind, setConfirmKind] = useState(null);
 
-/**
- * Right-hand "Selected session" panel.
- * Actions are callbacks so the page decides what they do (service calls, navigation).
- * Marking a no-show asks for confirmation first.
- */
-export default function SessionDetailPanel({ session, busy = false, onStart, onComplete, onNoShow, onViewProgress }) {
-    const [confirmingNoShow, setConfirmingNoShow] = useState(false);
-
-    if (!session) {
-        return (
-            <Card hover={false} className="flex h-full min-h-[320px] flex-col justify-center text-center">
-                <p className="font-ui text-[11px] uppercase tracking-widest text-slate-500">Selected session</p>
-                <p className="mt-3 font-body text-sm text-slate-400">Select a session to see its details.</p>
-            </Card>
-        );
-    }
-
-    const { status } = session;
-    const isDue = status === "SCHEDULED" || status === "RESCHEDULED";
-    const isRunning = status === "STARTED";
-    const isClosed = status === "COMPLETED" || status === "NO_SHOW";
-    const firstName = session.memberName.split(" ")[0];
-
-    const confirmNoShow = async () => {
-        await onNoShow(session.id); // hook resolves after the update (or error) is handled
-        setConfirmingNoShow(false);
-    };
-
+  if (!session) {
     return (
-        <Animate type="up" delay={200} className="h-full">
-            <Card hover={false} className="flex h-full flex-col gap-5 p-5">
-                <p className="font-ui text-[11px] uppercase tracking-widest text-slate-500">Selected session</p>
-
-                <div>
-                    <h2 className="font-ui text-xl font-bold text-white">{session.memberName}</h2>
-                    <p className="mt-1.5 font-body text-sm text-slate-400">
-                        {session.title} · {session.focus}
-                    </p>
-                    <SessionStatusBadge status={status} className="mt-4" />
-                </div>
-
-                <div className="rounded-xl bg-[#141f30] px-4 py-4">
-                    <p className="font-ui text-sm font-bold text-white">{formatLongDate(session.date)}</p>
-                    <p className="mt-2 font-body text-xs text-slate-400">{formatTimeRange(session.startTime, session.durationMinutes)}</p>
-                </div>
-
-                <hr className="border-white/10" />
-
-                <div className="flex flex-col gap-3">
-                    {isRunning ? (
-                        <PillButton disabled={busy} onClick={() => onComplete(session.id)} className="w-full justify-center">
-                            Complete session
-                        </PillButton>
-                    ) : (
-                        <PillButton disabled={busy || !isDue} onClick={() => onStart(session.id)} className="w-full justify-center">
-                            Start session
-                        </PillButton>
-                    )}
-                    <PillButton
-                        disabled={busy || !isDue}
-                        onClick={() => setConfirmingNoShow(true)}
-                        className={`w-full justify-center ${DANGER}`}
-                    >
-                        Mark client as no-show
-                    </PillButton>
-                    <p className="font-body text-[11px] text-slate-500">
-                        {isClosed ? "This session is closed." : "Record only when the session is due."}
-                    </p>
-                </div>
-
-                <div className="mt-auto flex flex-col gap-3">
-                    <p className="font-body text-[11px] text-slate-500">The same status appears in member progress.</p>
-                    <PillButton onClick={() => onViewProgress(session)} className="w-full justify-center !bg-[#22324a] !text-white">
-                        View member progress →
-                    </PillButton>
-                </div>
-            </Card>
-
-            <ConfirmDialog
-                open={confirmingNoShow}
-                title={`Mark ${firstName} as a no-show?`}
-                subtitle={`${formatMediumDate(session.date)} · ${formatTimeSpan(session.startTime, session.durationMinutes)}`}
-                cancelLabel="Keep scheduled"
-                confirmLabel="Confirm no-show"
-                tone="danger"
-                busy={busy}
-                onConfirm={confirmNoShow}
-                onCancel={() => setConfirmingNoShow(false)}
-            >
-                <p>
-                    This will record a no-show for this session and show the same status in {firstName}'s progress tab.
-                </p>
-                <p className="mt-5 text-xs text-slate-400">
-                    Only confirm after the client has not arrived.
-                    <br />
-                    You can correct attendance from the schedule.
-                </p>
-            </ConfirmDialog>
-        </Animate>
+      <Card delay={90}>
+        <CardHeader title="Session Details" subtitle="Select a session from the daily list" />
+        <p className="py-10 text-center text-xs text-slate-400">
+          Choose a scheduled client block on the left to start, complete, or mark attendance.
+        </p>
+      </Card>
     );
+  }
+
+  const status = String(session.status || "SCHEDULED").toUpperCase();
+  const canStart = status === "SCHEDULED" || status === "RESCHEDULED";
+  const canFinish = status === "SCHEDULED" || status === "STARTED" || status === "RESCHEDULED";
+
+  return (
+    <Card delay={90}>
+      <CardHeader
+        title={session.title}
+        subtitle={`${formatMediumDate(session.date)} · ${session.focus || "Coaching Session"}`}
+        right={<StatusBadge status={status} />}
+      />
+
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#2b394c] bg-[#101826] p-4">
+        <div className="flex items-center gap-3.5">
+          <Avatar name={session.memberName} size="md" />
+          <div>
+            <p className="text-sm font-bold text-white">{session.memberName}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-slate-300">
+              <Clock className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+              {formatTimeRange(session.startTime, session.durationMinutes)}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {session.note && (
+        <div className="mb-5 rounded-xl border border-[#2b394c] bg-[#101826] p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Session Focus & Notes
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-200">{session.note}</p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 border-t border-[#2b394c] pt-4">
+        {canStart && (
+          <Button
+            variant="secondary"
+            size="md"
+            loading={busy}
+            onClick={() => onStart(session.id)}
+          >
+            <Play className="h-4 w-4" aria-hidden="true" />
+            <span>Start Session</span>
+          </Button>
+        )}
+
+        {canFinish && (
+          <>
+            <Button
+              variant="primary"
+              size="md"
+              loading={busy}
+              onClick={() => setConfirmKind("complete")}
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>Mark Completed</span>
+            </Button>
+
+            <Button
+              variant="danger"
+              size="md"
+              loading={busy}
+              onClick={() => setConfirmKind("no-show")}
+            >
+              <UserX className="h-4 w-4" aria-hidden="true" />
+              <span>Mark No-Show</span>
+            </Button>
+          </>
+        )}
+
+        {!canFinish && (
+          <p className="text-xs text-slate-400">
+            This session has been finalized ({status.toLowerCase().replace("_", " ")}).
+          </p>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={confirmKind === "complete"}
+        title="Complete Training Session?"
+        subtitle={`${session.memberName} · ${session.title}`}
+        confirmLabel="Mark Completed"
+        busy={busy}
+        onCancel={() => setConfirmKind(null)}
+        onConfirm={async () => {
+          await onComplete(session.id);
+          setConfirmKind(null);
+        }}
+      >
+        This will record the session as completed in {session.memberName}&apos;s workout log.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmKind === "no-show"}
+        title="Mark Client as No-Show?"
+        subtitle={`${session.memberName} · ${session.title}`}
+        confirmLabel="Mark No-Show"
+        tone="danger"
+        busy={busy}
+        onCancel={() => setConfirmKind(null)}
+        onConfirm={async () => {
+          await onMarkNoShow(session.id);
+          setConfirmKind(null);
+        }}
+      >
+        This flags the session as a missed appointment on the client&apos;s attendance history.
+      </ConfirmDialog>
+    </Card>
+  );
 }

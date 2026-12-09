@@ -1,266 +1,247 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import TrainerShell from "../../components/TrainerShell";
-import { Button, Card, Divider, Notice, Pill, SearchInput, SelectInput, TextArea, cx } from "../../components/trainer/TrainerUI";
-import { formatDay, formatRange, formatShort } from "../../data/trainerStore";
+import { useEffect, useState } from "react";
+import { CalendarClock, Check, X } from "lucide-react";
+import TrainerLayout from "../../components/layout/TrainerLayout";
+import Avatar from "../../components/ui/Avatar";
+import Button from "../../components/ui/Button";
+import { Card, CardHeader } from "../../components/ui/Card";
+import Notice from "../../components/ui/Notice";
+import { TextArea, TextField } from "../../components/ui/FormFields";
+import StatusBadge from "../../components/ui/StatusBadge";
 import { useAuth } from "../../context/AuthContext";
-import { DEMO_TRAINER_ID, trainerService } from "../../services/trainerService";
-
-const SORTS = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
-];
-
-const received = (min) => (min < 60 ? `${min} min ago` : min < 120 ? "1 hour ago" : `${Math.round(min / 60)} hours ago`);
-
-const STATUS = {
-  approved: { tone: "success", label: "Approved" },
-  declined: { tone: "danger", label: "Declined" },
-  suggested: { tone: "info", label: "Time suggested" },
-};
-
-function SessionBox({ label, iso, minutes, requested }) {
-  return (
-      <div className={cx("rounded-xl px-[15px] pb-[14px] pt-[13px] transition-colors", requested ? "bg-[#20395a]" : "bg-[#17212f]")}>
-        <p className={cx("text-[10px] font-semibold leading-[15px]", requested ? "text-[#a8ceff]" : "text-[#afbdcf]")}>{label}</p>
-        <p className="mt-[10px] text-sm font-medium leading-5">{formatDay(iso)}</p>
-        <p className={cx("mt-[10px] text-[13px] leading-[19px]", requested ? "text-[#a8ceff]" : "text-[#afbdcf]")}>{formatRange(iso, minutes)}</p>
-      </div>
-  );
-}
-
-function RequestCard({ request, selected, onSelect, index }) {
-  const status = STATUS[request.status];
-  return (
-      <li className="animate-fade-up" style={{ animationDelay: `${index * 70}ms` }}>
-        <button
-            type="button"
-            onClick={onSelect}
-            aria-pressed={selected}
-            className={cx(
-                "block h-[140px] w-full rounded-xl border px-[14px] pt-[11px] text-left transition duration-200 focus-visible:ring-2 focus-visible:ring-[#3b82f6]/70 focus-visible:outline-none",
-                selected ? "border-[#3b82f6] bg-[#263d5c]" : "border-transparent bg-[#17212f] hover:-translate-y-px hover:bg-[#1b2a3c]",
-            )}
-        >
-        <span className="flex items-start justify-between gap-3">
-          <span className="text-sm font-semibold leading-5">{request.clientName}</span>
-          <span className={cx("mt-1 text-[10px] font-medium leading-[15px]", status ? "text-[#afbdcf]" : "text-[#f8cf7d]")}>
-            {status ? status.label : "Pending"}
-          </span>
-        </span>
-          <span className="mt-[5px] block text-[11px] leading-4 text-[#afbdcf]">
-          {request.title} · {request.minutes} min
-        </span>
-          <span className="mt-3 grid grid-cols-[48px_1fr] gap-y-[5px] text-[11px] leading-4">
-          <span className="text-[#afbdcf]">From:</span>
-          <span className="text-[#afbdcf]">{formatShort(request.from)}</span>
-          <span className="text-[#afbdcf]">To:</span>
-          <span className="font-medium text-[#9fc8ff]">{formatShort(request.to)}</span>
-        </span>
-          <span className="mt-[13px] block text-[9px] leading-[13px] text-[#afbdcf]">Received {received(request.receivedMin)}</span>
-        </button>
-      </li>
-  );
-}
+import { trainerService } from "../../services/trainerService";
+import { formatIsoDateTimeShort } from "../../utils/scheduleDates";
 
 export default function TrainerRescheduling() {
   const { user } = useAuth();
-  const trainerId = user?.role?.toUpperCase() === "TRAINER" ? user.id : DEMO_TRAINER_ID;
   const [requests, setRequests] = useState([]);
-  const [tab, setTab] = useState("pending");
-  const [sort, setSort] = useState("newest");
-  const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(null);
   const [reply, setReply] = useState("");
-  const [suggesting, setSuggesting] = useState(false);
   const [suggestion, setSuggestion] = useState("");
-  const [result, setResult] = useState("");
-
-  const load = useCallback(async () => {
-    try {
-      const data = await trainerService.getReschedules(trainerId);
-      setRequests(data || []);
-    } catch { /* ignore */ }
-  }, [trainerId]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const pending = requests.filter((r) => r.status === "pending");
-  const handled = requests.filter((r) => r.status !== "pending");
-  const source = tab === "pending" ? pending : handled;
-
-  const list = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const rows = source.filter((r) => !needle || `${r.clientName} ${r.title}`.toLowerCase().includes(needle));
-    return rows.sort((a, b) => (sort === "newest" ? a.receivedMin - b.receivedMin : b.receivedMin - a.receivedMin));
-  }, [source, query, sort]);
-
-  const selected = requests.find((r) => r.id === selectedId && source.includes(r)) ?? list[0];
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState(null);
 
   useEffect(() => {
-    setReply("");
-    setSuggesting(false);
-    setSuggestion(selected?.to ?? "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+    if (!user?.id) return;
+    let cancelled = false;
+    setLoading(true);
+    trainerService
+      .getReschedules(user.id)
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res) ? res : [];
+        setRequests(rows);
+        if (rows[0]?.id) setSelectedId(rows[0].id);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || "Could not load reschedule requests.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
-  const respond = async (status) => {
-    if (!selected) return;
-    const next = pending.find((r) => r.id !== selected.id);
+  const active = requests.find((r) => r.id === selectedId) || requests[0] || null;
+
+  async function respond(status) {
+    if (!active) return;
+    setNotice(null);
+    if (status === "Suggested" && !suggestion.trim()) {
+      return setNotice({ tone: "error", text: "Enter a suggested date/time first." });
+    }
+    setBusy(true);
     try {
-      await trainerService.respondReschedule(trainerId, selected.id, {
+      const updated = await trainerService.respondReschedule(user.id, active.id, {
         status,
         reply: reply.trim(),
-        suggestion: status === "suggested" ? suggestion : "",
+        suggestion: suggestion.trim(),
       });
-      await load();
-      setResult(
-          {
-            approved: `Approved. ${selected.clientName}’s session is now moved to ${formatShort(selected.to)}.`,
-            declined: `Declined. ${selected.clientName} keeps the ${formatShort(selected.from)} session.`,
-            suggested: `Suggested ${formatShort(suggestion)} to ${selected.clientName}.`,
-          }[status]
-      );
-      if (next) setSelectedId(next.id);
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setReply("");
+      setSuggestion("");
+      setNotice({ tone: "success", text: `Request marked as ${updated.status}.` });
     } catch (err) {
-      setResult(err.message);
+      setNotice({ tone: "error", text: err.message || "Could not send response." });
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const open = selected?.status === "pending";
-  const status = selected && STATUS[selected.status];
+  }
 
   return (
-      <TrainerShell breadcrumb="Rescheduling" title="Rescheduling" subtitle="Review requested changes and keep your schedule on track.">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="tablist" aria-label="Request status" className="flex gap-2">
-            {[
-              ["pending", "Pending", pending.length, "w-[231px] max-sm:w-auto max-sm:px-6"],
-              ["handled", "Handled", handled.length, "w-[110px]"],
-            ].map(([id, label, count, width]) => (
-                <button
-                    key={id}
-                    role="tab"
-                    type="button"
-                    aria-selected={tab === id}
-                    onClick={() => { setTab(id); setSelectedId(""); }}
-                    className={cx(
-                        "h-[38px] rounded-[19px] text-xs font-semibold transition duration-200 focus-visible:ring-2 focus-visible:ring-[#3b82f6]/70 focus-visible:outline-none",
-                        width,
-                        tab === id ? "bg-[#284b7a] text-[#a8ceff]" : "bg-[#1f2937] text-[#afbdcf] hover:bg-[#263548]",
-                    )}
-                >
-                  {label} <span key={count} className="animate-pop-in inline-block pl-1">{count}</span>
-                </button>
-            ))}
-          </div>
-          <span className="text-[10px] leading-[15px] text-[#afbdcf]">Synced with backend</span>
+    <TrainerLayout
+      sectionLabel="Schedule Requests"
+      pageTitle="Rescheduling"
+      subtitle="Approve, decline, or propose alternate coaching slots for member requests."
+    >
+      {error && (
+        <Notice tone="error" className="mb-6">
+          {error}
+        </Notice>
+      )}
+
+      {loading ? (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="h-72 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-5" />
+          <div className="h-72 animate-pulse rounded-2xl border border-[#2b394c] bg-[#161f2d] lg:col-span-7" />
         </div>
-        <div className="mt-[18px] grid gap-[18px] lg:grid-cols-[390px_minmax(0,1fr)]">
-          <Card className="flex flex-col px-5 pb-5 pt-5 lg:h-[647px]" delay={80}>
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold leading-[26px]">Requests</h2>
-              <SelectInput label="Sort requests" value={sort} onChange={setSort} options={SORTS} className="!h-6 !bg-transparent !px-1 !text-[10px] text-[#afbdcf] hover:!bg-[#17212f]" />
-            </div>
-            <SearchInput value={query} onChange={setQuery} placeholder="Search client or session…" label="Search requests" className="mt-[17px]" />
-            <ul className="mt-[18px] flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-px">
-              {list.map((request, index) => (
-                  <RequestCard key={request.id} request={request} index={index} selected={request.id === selected?.id} onSelect={() => setSelectedId(request.id)} />
-              ))}
-              {list.length === 0 && (
-                  <li className="animate-fade-in rounded-xl bg-[#17212f] p-5 text-xs leading-[18px] text-[#afbdcf]">
-                    {query ? `No requests match “${query}”.` : tab === "pending" ? "You’re all caught up. No pending requests." : "Nothing handled yet."}
-                  </li>
-              )}
-            </ul>
-            <p className="pt-4 text-[11px] leading-4 text-[#afbdcf]">
-              {tab === "pending" ? `All ${pending.length} pending requests are shown.` : `${handled.length} handled.`}
-            </p>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Request Queue */}
+          <Card delay={40} className="lg:col-span-5">
+            <CardHeader
+              title="Member Requests"
+              subtitle={`${requests.filter((r) => r.status === "Pending").length} pending review`}
+            />
+
+            {requests.length === 0 ? (
+              <p className="py-10 text-center text-xs text-slate-400">
+                No reschedule requests in your inbox.
+              </p>
+            ) : (
+              <ul className="space-y-2.5">
+                {requests.map((req) => {
+                  const isSelected = active?.id === req.id;
+                  return (
+                    <li key={req.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(req.id);
+                          setNotice(null);
+                        }}
+                        className={[
+                          "flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all duration-150",
+                          isSelected
+                            ? "border-[#3b82f6] bg-[#3b82f6]/15"
+                            : "border-[#2b394c] bg-[#101826] hover:border-[#3b82f6]/50",
+                        ].join(" ")}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Avatar name={req.clientName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-white">
+                              {req.clientName}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-slate-400">
+                              {req.title} · {req.minutes || 60} min
+                            </p>
+                          </div>
+                        </div>
+                        <StatusBadge status={String(req.status || "Pending").toLowerCase()} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </Card>
-          <Card className="flex flex-col px-6 pb-5 pt-5 lg:h-[647px]" delay={140}>
-            {selected ? (
-                <div key={selected.id} className="animate-fade-in flex min-h-0 flex-1 flex-col">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-[19px] font-semibold leading-7">Request details</h2>
-                    <Pill tone={status?.tone ?? "warn"} className="h-[25px] min-w-[124px] rounded-[13px]">
-                      {status ? status.label : "Pending review"}
-                    </Pill>
-                  </div>
-                  <Divider className="mt-4" />
-                  <h3 className="mt-[17px] text-xl font-semibold leading-[29px]">{selected.clientName}</h3>
-                  <p className="text-xs leading-[17px] text-[#afbdcf]">
-                    {selected.title} · {selected.minutes}-minute personal training
-                  </p>
-                  <div className="mt-[26px] grid gap-4 sm:grid-cols-2">
-                    <SessionBox label="CURRENT SESSION" iso={selected.from} minutes={selected.minutes} />
-                    <SessionBox label="REQUESTED SESSION" iso={selected.to} minutes={selected.minutes} requested />
-                  </div>
-                  <p className="mt-[21px] text-xs font-medium leading-[17px] text-[#afbdcf]">Reason for rescheduling</p>
-                  <p className="mt-[10px] text-[13px] leading-[19px]">{selected.reason ? `“${selected.reason}”` : <span className="text-[#afbdcf]">No reason provided.</span>}</p>
-                  <div className="mt-[18px] rounded-[11px] bg-[#18352d] px-4 py-[10px]">
-                    <p className="text-xs font-semibold leading-[17px] text-[#8ce3b1]">Schedule check</p>
-                    <p className="mt-[6px] text-[11px] leading-4 text-[#b5d8c4]">
-                      Requested slot: {formatShort(selected.to).split(",")[0]} · {formatRange(selected.to, selected.minutes)}.
+
+          {/* Active Request Inspector */}
+          <Card delay={90} className="lg:col-span-7">
+            {active ? (
+              <>
+                <CardHeader
+                  title={active.title}
+                  subtitle={`${active.clientName} · Requested ${active.receivedMin || 5} min ago`}
+                  right={<StatusBadge status={String(active.status || "Pending").toLowerCase()} />}
+                />
+
+                {notice && (
+                  <Notice tone={notice.tone} className="mb-4">
+                    {notice.text}
+                  </Notice>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#2b394c] bg-[#101826] p-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Original Time
+                    </p>
+                    <p className="mt-1 font-mono text-xs text-slate-200">
+                      {formatIsoDateTimeShort(active.from) || active.from}
                     </p>
                   </div>
-                  {suggesting && open && (
-                      <div className="animate-pop-in mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-[#17212f] p-3">
-                        <label className="text-[11px] font-medium text-[#afbdcf]">
-                          Suggested time
-                          <input
-                              type="datetime-local"
-                              value={suggestion}
-                              onChange={(e) => setSuggestion(e.target.value)}
-                              className="mt-1 block h-9 rounded-[8px] bg-[#1f2937] px-3 text-xs text-[#f8fafc] outline-none [color-scheme:dark] focus:ring-2 focus:ring-[#3b82f6]/70"
-                          />
-                        </label>
-                        <Button variant="primary" disabled={!suggestion || suggestion === selected.to} onClick={() => respond("suggested")}>
-                          Send suggestion
-                        </Button>
-                      </div>
-                  )}
-                  <label className="mt-[19px] block text-[11px] font-medium leading-4 text-[#afbdcf]" htmlFor="rs-reply">
-                    {open ? "Reply to client (optional)" : "Your reply"}
-                  </label>
-                  <TextArea
-                      id="rs-reply"
-                      rows={2}
-                      disabled={!open}
-                      value={open ? reply : selected.reply || ""}
-                      onChange={(e) => setReply(e.target.value)}
-                      placeholder="Add a note about this schedule change…"
-                      className="mt-[9px] h-[54px] !rounded-[9px] px-[13px] disabled:opacity-60"
+                  <div className="rounded-xl border border-[#3b82f6]/40 bg-[#3b82f6]/10 p-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-300">
+                      Requested Time
+                    </p>
+                    <p className="mt-1 font-mono text-xs text-white">
+                      {formatIsoDateTimeShort(active.to) || active.to}
+                    </p>
+                  </div>
+                </div>
+
+                {active.reason && (
+                  <div className="mt-4 rounded-xl border border-[#2b394c] bg-[#101826] p-3.5 text-xs">
+                    <p className="font-semibold text-slate-300">Member Reason</p>
+                    <p className="mt-1 text-slate-400">{active.reason}</p>
+                  </div>
+                )}
+
+                {active.reply && (
+                  <div className="mt-4 rounded-xl border border-[#2b394c] bg-[#101826] p-3.5 text-xs">
+                    <p className="font-semibold text-blue-300">Your Previous Reply</p>
+                    <p className="mt-1 text-slate-200">{active.reply}</p>
+                  </div>
+                )}
+
+                <div className="mt-5 space-y-3 border-t border-[#2b394c] pt-4">
+                  <TextField
+                    label="Alternate time suggestion (optional)"
+                    placeholder="e.g. Tomorrow at 5:00 PM"
+                    value={suggestion}
+                    onChange={(e) => setSuggestion(e.target.value)}
                   />
-                  <div className="mt-auto">
-                    <Divider />
-                    <div className="flex flex-wrap gap-3 pt-[19px]">
-                      <Button size="sm" disabled={!open} className="w-[100px]" onClick={() => respond("declined")}>Decline</Button>
-                      <Button size="sm" disabled={!open} className="w-[196px]" onClick={() => setSuggesting((v) => !v)}>Suggest another time</Button>
-                      <Button variant="primary" size="sm" disabled={!open} className="min-w-[160px] flex-1" onClick={() => respond("approved")}>Approve request</Button>
-                    </div>
-                    {result ? (
-                        <Notice tone="success" className="mt-3">{result}</Notice>
-                    ) : (
-                        <p className="mt-[14px] text-[10px] leading-[15px] text-[#afbdcf]">The client will be notified when you respond.</p>
-                    )}
-                    {result && (
-                        <p className="mt-2 text-[10px] leading-[15px] text-[#afbdcf]">
-                          <Link to="/trainer/schedule" className="font-semibold text-[#8cbaff] hover:text-[#b3d1ff]">View my schedule →</Link>
-                        </p>
-                    )}
+                  <TextArea
+                    label="Message to client"
+                    placeholder="Confirm timing or suggest an alternate window…"
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                    <Button
+                      variant="primary"
+                      size="md"
+                      loading={busy}
+                      onClick={() => respond("Approved")}
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      <span>Approve</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      loading={busy}
+                      onClick={() => respond("Suggested")}
+                    >
+                      <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                      <span>Suggest Time</span>
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="md"
+                      loading={busy}
+                      onClick={() => respond("Declined")}
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                      <span>Decline</span>
+                    </Button>
                   </div>
                 </div>
+              </>
             ) : (
-                <div className="grid flex-1 place-items-center text-center">
-                  <div className="animate-fade-up">
-                    <p className="text-[19px] font-semibold">All caught up</p>
-                    <p className="mt-2 text-xs text-[#afbdcf]">No request is selected. New requests will appear in the list.</p>
-                    {result && <Notice tone="success" className="mt-4 max-w-sm">{result}</Notice>}
-                  </div>
-                </div>
+              <p className="py-12 text-center text-xs text-slate-400">
+                Select a member request from the list to respond.
+              </p>
             )}
           </Card>
         </div>
-      </TrainerShell>
+      )}
+    </TrainerLayout>
   );
 }

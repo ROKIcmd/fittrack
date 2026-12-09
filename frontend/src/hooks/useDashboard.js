@@ -1,30 +1,32 @@
-// src/hooks/useDashboard.js
 import { useEffect, useState } from "react";
 
 export function useDashboard(fetcher, id) {
-    const [state, setState] = useState({ data: null, loading: Boolean(id), error: null });
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(Boolean(id));
+  const [error, setError] = useState(null);
 
-    useEffect(() => {
-        if (!id) {
-            setState({ data: null, loading: false, error: "No user is logged in." });
-            return;
-        }
+  useEffect(() => {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetcher(id)
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || "Failed to load dashboard");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetcher, id]);
 
-        let cancelled = false;
-        setState({ data: null, loading: true, error: null });
-
-        fetcher(id)
-            .then((data) => {
-                if (!cancelled) setState({ data, loading: false, error: null });
-            })
-            .catch((err) => {
-                if (!cancelled) setState({ data: null, loading: false, error: err.message });
-            });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [fetcher, id]);
-
-    return state;
+  return { data, loading, error };
 }

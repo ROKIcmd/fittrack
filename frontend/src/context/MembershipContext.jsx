@@ -1,18 +1,17 @@
-// frontend/src/context/MembershipContext.jsx
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { memberService } from "../services/memberService";
-import { iso } from "../data/workoutPlans";
+import { addDays, todayIso } from "../utils/scheduleDates";
 
 const DEFAULT_PLAN = {
   tier: "Bronze",
   period: "Monthly",
-  start: iso(new Date()),
-  renew: iso(new Date(Date.now() + 30 * 86400000)),
+  start: todayIso(),
+  renew: addDays(todayIso(), 30),
   status: "Active",
 };
 
-const Ctx = createContext(null);
+const MembershipContext = createContext(null);
 
 export function MembershipProvider({ children }) {
   const { user } = useAuth();
@@ -27,8 +26,8 @@ export function MembershipProvider({ children }) {
       const res = await memberService.getMembership(user.id);
       if (res?.plan) setPlan(res.plan);
       if (Array.isArray(res?.billing)) setBilling(res.billing);
-    } catch (err) {
-      console.error("Failed to load membership:", err);
+    } catch {
+      // Errors handled cleanly per view
     } finally {
       setLoading(false);
     }
@@ -38,26 +37,29 @@ export function MembershipProvider({ children }) {
     refresh();
   }, [refresh]);
 
-  const addPayment = useCallback(async ({ tier, period, ref }) => {
-    if (!user?.id) throw new Error("Not logged in");
-    const created = await memberService.submitPayment(user.id, { tier, period, ref });
-    setBilling((b) => [created, ...b]);
-    return created;
-  }, [user?.id]);
-
-  const value = useMemo(
-      () => ({
-        plan,
-        billing,
-        loading,
-        refresh,
-        addPayment,
-        hasPending: billing.some((b) => b.status === "Pending"),
-      }),
-      [plan, billing, loading, refresh, addPayment]
+  const addPayment = useCallback(
+    async ({ tier, period, ref }) => {
+      if (!user?.id) throw new Error("Not logged in");
+      const created = await memberService.submitPayment(user.id, { tier, period, ref });
+      setBilling((b) => [created, ...b]);
+      return created;
+    },
+    [user?.id],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const value = useMemo(
+    () => ({
+      plan,
+      billing,
+      loading,
+      refresh,
+      addPayment,
+      hasPending: billing.some((b) => b.status === "Pending"),
+    }),
+    [plan, billing, loading, refresh, addPayment],
+  );
+
+  return <MembershipContext.Provider value={value}>{children}</MembershipContext.Provider>;
 }
 
-export const useMembership = () => useContext(Ctx);
+export const useMembership = () => useContext(MembershipContext);
