@@ -14,7 +14,7 @@ public class DemoSeeder implements CommandLineRunner {
     static final String MEMBER_ID = "M-TEST-001";
     static final String MEMBER_EMAIL = "juan.cruz@test.co";
     static final String TRAINER_ID = "T-TEST-001";
-    static final String TRAINER_EMAIL = "trainer.test@fittrack.com";
+    static final String TRAINER_EMAIL = "trainer.knowell@fittrack.com";
 
     @Override
     public void run(String... args) {
@@ -34,7 +34,7 @@ public class DemoSeeder implements CommandLineRunner {
         if (store.users().findByEmail(TRAINER_EMAIL).isPresent()) return;
 
         Trainer trainer = new Trainer(
-                TRAINER_ID, "John", "Smith", TRAINER_EMAIL, "TrainerTest123",
+                TRAINER_ID, "Knowell", "Lawas", TRAINER_EMAIL, "KnowellTrainer123",
                 "BS Exercise Science", "Strength & Conditioning", 5,
                 "Let's build your best self, one rep at a time."
         );
